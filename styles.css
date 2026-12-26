@@ -181,6 +181,23 @@ button, input, textarea, select {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.timer-float.is-prep {
+  background: linear-gradient(135deg, #b45309 0%, #d97706 100%);
+  border-color: #fef08a;
+}
+
+.timer-float.is-ending {
+  background: linear-gradient(135deg, #b91c1c 0%, #ea580c 100%);
+  border-color: #fde047;
+  animation: timerBeat 0.95s infinite ease-in-out;
+}
+
+@keyframes timerBeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
 }
 
 .timer-float-left {

@@ -53,7 +53,7 @@
     }
   };
 
-  const DEFAULT_SETTINGS = { soundPreset: 'whistle', countdownBeep: true };
+  const DEFAULT_SETTINGS = { soundPreset: 'whistle', prepCountdownSec: 3, endCountdownSec: 5 };
 
   const ALL_60 = { w60: true, l60_1: true, b60: true, t60: true, l60_2: true, f60: true };
   const INITIAL_HISTORY_RECORDS = {
@@ -222,9 +222,15 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           state.courses = normalizeCourses(parsed.courses);
+          const rawSet = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+          const prepSec = [0, 3, 5].includes(Number(rawSet.prepCountdownSec)) ? Number(rawSet.prepCountdownSec) : DEFAULT_SETTINGS.prepCountdownSec;
+          let endSec = DEFAULT_SETTINGS.endCountdownSec;
+          if ([0, 3, 5].includes(Number(rawSet.endCountdownSec))) endSec = Number(rawSet.endCountdownSec);
+          else if (rawSet.countdownBeep === false) endSec = 0;
           state.settings = {
-            soundPreset: ['whistle', 'chime', 'beep', 'silent'].includes(parsed.settings && parsed.settings.soundPreset) ? parsed.settings.soundPreset : DEFAULT_SETTINGS.soundPreset,
-            countdownBeep: typeof (parsed.settings && parsed.settings.countdownBeep) === 'boolean' ? parsed.settings.countdownBeep : DEFAULT_SETTINGS.countdownBeep
+            soundPreset: ['whistle', 'chime', 'beep', 'silent'].includes(rawSet.soundPreset) ? rawSet.soundPreset : DEFAULT_SETTINGS.soundPreset,
+            prepCountdownSec: prepSec,
+            endCountdownSec: endSec
           };
           if (parsed.goals && typeof parsed.goals === 'object') state.goals = Object.assign({}, parsed.goals);
           if (parsed.records && typeof parsed.records === 'object') {
@@ -460,17 +466,66 @@
     return audioCtx;
   }
 
-  function playCountdownTick() {
-    if (!appState.settings.countdownBeep || appState.settings.soundPreset === 'silent') return;
+  function playToneAt(ctx, freq, startOffset, dur, type = 'sine', peakGain = 0.09) {
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    const t = ctx.currentTime + startOffset;
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(peakGain, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  function playPrepTick(secLeft) {
+    if (appState.settings.soundPreset === 'silent') return;
     try {
       const ctx = getAudioCtx();
       if (!ctx) return;
-      const osc = ctx.createOscillator(), g = ctx.createGain();
-      osc.type = 'sine'; osc.frequency.value = 560;
-      g.gain.setValueAtTime(0.07, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-      osc.connect(g); g.connect(ctx.destination);
-      osc.start(); osc.stop(ctx.currentTime + 0.1);
+      const freq = secLeft <= 1 ? 660 : secLeft <= 3 ? 587.33 : 523.25;
+      playToneAt(ctx, freq, 0, 0.13, 'triangle', 0.12);
+    } catch (_) {}
+  }
+
+  function playStartSignal() {
+    if (appState.settings.soundPreset === 'silent') return;
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const p = appState.settings.soundPreset;
+      if (p === 'whistle') {
+        // Short bright sports kickoff whistle
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain(), g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2480, now);
+        osc.frequency.linearRampToValueAtTime(2820, now + 0.06);
+        lfo.frequency.value = 36; lfoG.gain.value = 80;
+        lfo.connect(lfoG); lfoG.connect(osc.frequency);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now); lfo.start(now); osc.stop(now + 0.36); lfo.stop(now + 0.36);
+      } else if (p === 'chime') {
+        playToneAt(ctx, 783.99, 0, 0.14, 'triangle', 0.13);
+        playToneAt(ctx, 1046.5, 0.1, 0.32, 'triangle', 0.14);
+      } else {
+        playToneAt(ctx, 1046.5, 0, 0.30, 'square', 0.07);
+      }
+    } catch (_) {}
+  }
+
+  function playEndCountdownTick(secLeft) {
+    if (appState.settings.soundPreset === 'silent') return;
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const freq = secLeft <= 1 ? 880 : secLeft <= 3 ? 740 : 620;
+      playToneAt(ctx, freq, 0, 0.11, 'sine', 0.10);
     } catch (_) {}
   }
 
@@ -497,47 +552,117 @@
         osc.start(now); lfo.start(now); osc.stop(now + 0.74); lfo.stop(now + 0.74);
       } else if (p === 'chime') {
         [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-          const osc = ctx.createOscillator(), g = ctx.createGain();
-          osc.type = 'triangle'; osc.frequency.value = freq;
-          const t = now + i * 0.13;
-          g.gain.setValueAtTime(0.001, t);
-          g.gain.linearRampToValueAtTime(0.13, t + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-          osc.connect(g); g.connect(ctx.destination);
-          osc.start(t); osc.stop(t + 0.36);
+          playToneAt(ctx, freq, i * 0.13, 0.35, 'triangle', 0.13);
         });
       } else {
         [0, 0.18, 0.36].forEach((off, i) => {
-          const osc = ctx.createOscillator(), g = ctx.createGain();
-          osc.type = 'square'; osc.frequency.value = i === 2 ? 1100 : 880;
-          const t = now + off;
-          g.gain.setValueAtTime(0.06, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-          osc.connect(g); g.connect(ctx.destination);
-          osc.start(t); osc.stop(t + 0.14);
+          playToneAt(ctx, i === 2 ? 1100 : 880, off, 0.13, 'square', 0.06);
         });
       }
     } catch (_) {}
   }
 
-  // ==================== TIMER ENGINE ====================
+  let previewTimers = [];
+  function clearPreviewTimers() {
+    previewTimers.forEach((id) => clearTimeout(id));
+    previewTimers = [];
+  }
+
+  function previewPrepSequence() {
+    clearPreviewTimers();
+    getAudioCtx();
+    if (appState.settings.soundPreset === 'silent') { showToast('🔇 サイレント設定になっています', false); return; }
+    const steps = appState.settings.prepCountdownSec > 0 ? Math.min(3, appState.settings.prepCountdownSec) : 0;
+    if (steps === 0) {
+      playStartSignal();
+      showToast('🚀 すぐスタート合図音を再生しました', false);
+      return;
+    }
+    showToast(`🔊 開始カウント試聴中（${steps}・2・1・スタート！）`, false);
+    for (let i = 0; i < steps; i++) {
+      const sec = steps - i;
+      previewTimers.push(setTimeout(() => playPrepTick(sec), i * 650));
+    }
+    previewTimers.push(setTimeout(() => playStartSignal(), steps * 650));
+  }
+
+  function previewEndSequence() {
+    clearPreviewTimers();
+    getAudioCtx();
+    if (appState.settings.soundPreset === 'silent') { showToast('🔇 サイレント設定になっています', false); return; }
+    const steps = appState.settings.endCountdownSec > 0 ? Math.min(3, appState.settings.endCountdownSec) : 0;
+    if (steps === 0) {
+      playTimerSound();
+      showToast('🔊 終了音を再生しました', false);
+      return;
+    }
+    showToast(`🔊 終了カウント試聴中（${steps}・2・1・おわり！）`, false);
+    for (let i = 0; i < steps; i++) {
+      const sec = steps - i;
+      previewTimers.push(setTimeout(() => playEndCountdownTick(sec), i * 650));
+    }
+    previewTimers.push(setTimeout(() => playTimerSound(), steps * 650));
+  }
+
+  // ==================== TIMER ENGINE (PREP COUNTDOWN -> RUNNING -> END COUNTDOWN) ====================
   const formatMMSS = (s) => `${pad2(Math.floor(Math.max(0, Math.ceil(s)) / 60))}:${pad2(Math.max(0, Math.ceil(s)) % 60)}`;
 
   function renderTimerBar() {
     const bar = document.getElementById('timer-float-bar');
     if (!timerState.itemId) { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
-    document.getElementById('timer-float-name').textContent = `⏱ ${timerState.name}`;
-    document.getElementById('timer-float-clock').textContent = formatMMSS(timerState.remainingSec);
+
+    const isPrep = timerState.phase === 'prep';
+    const endSecSetting = Number(appState.settings.endCountdownSec) || 0;
+    const isEnding = !isPrep && timerState.running && endSecSetting > 0 && timerState.remainingSec <= endSecSetting && timerState.remainingSec > 0;
+
+    bar.classList.toggle('is-prep', isPrep);
+    bar.classList.toggle('is-ending', isEnding);
+
+    if (isPrep) {
+      document.getElementById('timer-float-name').textContent = `🔥 じゅんび！ ${timerState.name}`;
+      document.getElementById('timer-float-clock').textContent = `スタートまで ${Math.max(1, timerState.prepRemainingSec)} 秒`;
+    } else if (isEnding) {
+      document.getElementById('timer-float-name').textContent = `⚡ ラストスパート！ ${timerState.name}`;
+      document.getElementById('timer-float-clock').textContent = `あと ${timerState.remainingSec} 秒！`;
+    } else {
+      document.getElementById('timer-float-name').textContent = `⏱ ${timerState.name}`;
+      document.getElementById('timer-float-clock').textContent = formatMMSS(timerState.remainingSec);
+    }
+
+    document.getElementById('btn-timer-skip-prep').classList.toggle('hidden', !isPrep);
+    document.getElementById('btn-timer-plus1').classList.toggle('hidden', isPrep);
+    document.getElementById('btn-timer-finish').classList.toggle('hidden', isPrep);
     document.getElementById('btn-timer-pause').textContent = timerState.running ? 'いちじ停止' : 'さいかい';
     document.getElementById('timer-float-dot').classList.toggle('paused', !timerState.running);
   }
 
   function stopTimer() {
     if (timerState.intervalId) clearInterval(timerState.intervalId);
-    timerState = { courseId: null, itemId: null, name: '', endTimeMs: 0, remainingSec: 0, running: false, lastBeepSec: -1, intervalId: null };
+    timerState = {
+      courseId: null, itemId: null, name: '', phase: 'idle',
+      totalSec: 0, prepEndMs: 0, prepRemainingSec: 0,
+      endTimeMs: 0, remainingSec: 0, running: false,
+      lastPrepBeepSec: -1, lastBeepSec: -1, intervalId: null
+    };
     renderTimerBar();
     if (document.getElementById('day-modal').classList.contains('open')) renderChecklist();
+  }
+
+  function beginMainTimerPhase() {
+    timerState.phase = 'running';
+    timerState.endTimeMs = Date.now() + timerState.totalSec * 1000;
+    timerState.remainingSec = timerState.totalSec;
+    timerState.lastBeepSec = -1;
+    playStartSignal();
+    renderTimerBar();
+    showToast(`🚀 「${timerState.name}」スタート！`, false);
+  }
+
+  function skipPrepNow() {
+    if (!timerState.itemId || timerState.phase !== 'prep') return;
+    timerState.running = true;
+    beginMainTimerPhase();
   }
 
   function finishTimer() {
@@ -550,48 +675,104 @@
       renderChecklist();
     }
     launchConfetti('normal');
-    showToast(`🎉 「${doneName}」タイマー終了！おつかれさま！`, false);
+    showToast(`🎉 「${doneName}」おわり！おつかれさま！`, false);
+  }
+
+  function onTimerTick() {
+    if (!timerState.running) return;
+    if (timerState.phase === 'prep') {
+      const prepRem = Math.max(0, Math.ceil((timerState.prepEndMs - Date.now()) / 1000));
+      timerState.prepRemainingSec = prepRem;
+      if (prepRem <= 0) {
+        beginMainTimerPhase();
+        return;
+      }
+      if (prepRem !== timerState.lastPrepBeepSec) {
+        timerState.lastPrepBeepSec = prepRem;
+        playPrepTick(prepRem);
+      }
+      renderTimerBar();
+      return;
+    }
+
+    const rem = Math.max(0, Math.ceil((timerState.endTimeMs - Date.now()) / 1000));
+    timerState.remainingSec = rem;
+    const endSecSetting = Number(appState.settings.endCountdownSec) || 0;
+    if (endSecSetting > 0 && rem <= endSecSetting && rem >= 1 && rem !== timerState.lastBeepSec) {
+      timerState.lastBeepSec = rem;
+      playEndCountdownTick(rem);
+    }
+    if (rem <= 0) { finishTimer(); return; }
+    renderTimerBar();
   }
 
   function startMenuTimer(courseId, itemId, name, minutes) {
     getAudioCtx();
     if (timerState.courseId === courseId && timerState.itemId === itemId) { toggleTimerPause(); return; }
     if (timerState.intervalId) clearInterval(timerState.intervalId);
+
     const totalSec = Math.max(1, Number(minutes) || 5) * 60;
-    timerState = {
-      courseId, itemId, name,
-      endTimeMs: Date.now() + totalSec * 1000,
-      remainingSec: totalSec,
-      running: true,
-      lastBeepSec: -1,
-      intervalId: setInterval(() => {
-        if (!timerState.running) return;
-        const rem = Math.max(0, Math.ceil((timerState.endTimeMs - Date.now()) / 1000));
-        timerState.remainingSec = rem;
-        if (rem <= 3 && rem >= 1 && rem !== timerState.lastBeepSec) { timerState.lastBeepSec = rem; playCountdownTick(); }
-        if (rem <= 0) { finishTimer(); return; }
-        renderTimerBar();
-      }, 250)
-    };
-    renderTimerBar();
-    if (document.getElementById('day-modal').classList.contains('open')) renderChecklist();
-    showToast(`⏱ 「${name}」${minutes}分スタート！`, false);
+    const prepSec = Number(appState.settings.prepCountdownSec) || 0;
+
+    if (prepSec > 0) {
+      timerState = {
+        courseId, itemId, name, phase: 'prep',
+        totalSec,
+        prepEndMs: Date.now() + prepSec * 1000,
+        prepRemainingSec: prepSec,
+        endTimeMs: 0,
+        remainingSec: totalSec,
+        running: true,
+        lastPrepBeepSec: prepSec,
+        lastBeepSec: -1,
+        intervalId: setInterval(onTimerTick, 150)
+      };
+      playPrepTick(prepSec);
+      renderTimerBar();
+      if (document.getElementById('day-modal').classList.contains('open')) renderChecklist();
+      showToast(`🔥 「${name}」${prepSec}秒後にスタート！ボールを持って準備してね`, false);
+    } else {
+      timerState = {
+        courseId, itemId, name, phase: 'running',
+        totalSec,
+        prepEndMs: 0,
+        prepRemainingSec: 0,
+        endTimeMs: Date.now() + totalSec * 1000,
+        remainingSec: totalSec,
+        running: true,
+        lastPrepBeepSec: -1,
+        lastBeepSec: -1,
+        intervalId: setInterval(onTimerTick, 150)
+      };
+      playStartSignal();
+      renderTimerBar();
+      if (document.getElementById('day-modal').classList.contains('open')) renderChecklist();
+      showToast(`🚀 「${name}」${minutes}分スタート！`, false);
+    }
   }
 
   function toggleTimerPause() {
     if (!timerState.itemId) return;
     if (timerState.running) {
-      timerState.remainingSec = Math.max(0, Math.ceil((timerState.endTimeMs - Date.now()) / 1000));
+      if (timerState.phase === 'prep') {
+        timerState.prepRemainingSec = Math.max(1, Math.ceil((timerState.prepEndMs - Date.now()) / 1000));
+      } else {
+        timerState.remainingSec = Math.max(0, Math.ceil((timerState.endTimeMs - Date.now()) / 1000));
+      }
       timerState.running = false;
     } else {
-      timerState.endTimeMs = Date.now() + timerState.remainingSec * 1000;
+      if (timerState.phase === 'prep') {
+        timerState.prepEndMs = Date.now() + timerState.prepRemainingSec * 1000;
+      } else {
+        timerState.endTimeMs = Date.now() + timerState.remainingSec * 1000;
+      }
       timerState.running = true;
     }
     renderTimerBar();
   }
 
   function extendTimerPlus1() {
-    if (!timerState.itemId) return;
+    if (!timerState.itemId || timerState.phase !== 'running') return;
     if (timerState.running) { timerState.endTimeMs += 60000; timerState.remainingSec = Math.ceil((timerState.endTimeMs - Date.now()) / 1000); }
     else timerState.remainingSec += 60;
     renderTimerBar();
@@ -1719,8 +1900,9 @@
     } else if (settingsSubtab === 'courses') {
       renderCourseEditor();
     } else {
+      document.getElementById('select-prep-countdown').value = String(appState.settings.prepCountdownSec);
+      document.getElementById('select-end-countdown').value = String(appState.settings.endCountdownSec);
       document.getElementById('select-sound-preset').value = appState.settings.soundPreset;
-      document.getElementById('chk-countdown-beep').checked = Boolean(appState.settings.countdownBeep);
     }
   }
 
@@ -1837,6 +2019,7 @@
     openDayModal(t.key);
   });
 
+  document.getElementById('btn-timer-skip-prep').addEventListener('click', skipPrepNow);
   document.getElementById('btn-timer-plus1').addEventListener('click', extendTimerPlus1);
   document.getElementById('btn-timer-pause').addEventListener('click', toggleTimerPause);
   document.getElementById('btn-timer-finish').addEventListener('click', finishTimer);
@@ -2103,9 +2286,23 @@
   });
 
   // Sound & PWA
-  document.getElementById('select-sound-preset').addEventListener('change', (e) => { appState.settings.soundPreset = e.target.value; saveState(appState); playTimerSound(); });
-  document.getElementById('btn-test-sound').addEventListener('click', () => playTimerSound());
-  document.getElementById('chk-countdown-beep').addEventListener('change', (e) => { appState.settings.countdownBeep = e.target.checked; saveState(appState); });
+  document.getElementById('select-prep-countdown').addEventListener('change', (e) => {
+    appState.settings.prepCountdownSec = Number(e.target.value) || 0;
+    saveState(appState);
+    previewPrepSequence();
+  });
+  document.getElementById('select-end-countdown').addEventListener('change', (e) => {
+    appState.settings.endCountdownSec = Number(e.target.value) || 0;
+    saveState(appState);
+    previewEndSequence();
+  });
+  document.getElementById('select-sound-preset').addEventListener('change', (e) => {
+    appState.settings.soundPreset = e.target.value;
+    saveState(appState);
+    playTimerSound();
+  });
+  document.getElementById('btn-test-prep-sound').addEventListener('click', previewPrepSequence);
+  document.getElementById('btn-test-sound').addEventListener('click', previewEndSequence);
 
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPwaPrompt = e; document.getElementById('btn-pwa-install').classList.remove('hidden'); });
   document.getElementById('btn-pwa-install').addEventListener('click', async () => {
