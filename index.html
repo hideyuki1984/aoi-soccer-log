@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>あおいくん サッカー自主練ログ</title>
+  <meta name="description" content="あおいくんのサッカー自主練記録・タイマー・成長グラフ・実績バッジ・カスタムコース・JSON連携に対応したPWA Webアプリ" />
+  <meta name="theme-color" content="#15803d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="自主練ログ" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" class="hidden" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- ==================== HEADER ==================== -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <img src="./icons/icon-192.png" alt="サッカー自主練ログ アイコン" class="brand-icon" />
+          <div class="brand-text">
+            <h1>あおいくん サッカー自主練ログ</h1>
+            <div id="header-meta" class="brand-meta"></div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div id="header-best" class="best-badge tabular-nums"></div>
+          <button id="theme-toggle-btn" type="button" class="icon-btn" aria-label="テーマ切替" title="ライト／ダーク切替">
+            <svg id="theme-icon-sun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg id="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="desktop-nav" role="tablist" aria-label="メインナビゲーション">
+        <button class="nav-tab" role="tab" aria-selected="true" data-tab="record">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          練習を記録
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="calendar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          カレンダー・履歴
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="analytics">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+          成長・バッジ
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="data">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+          JSON連携・まとめ
+        </button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          設定・コース編集
+        </button>
+      </nav>
+    </header>
+
+    <!-- Encouragement Banner -->
+    <div id="cheer-banner" class="cheer-banner">
+      <div class="cheer-icon" aria-hidden="true">⚽</div>
+      <div class="cheer-body">
+        <div id="cheer-title" class="cheer-title">あおいくんへの応援メッセージ</div>
+        <p id="cheer-text" class="cheer-text"></p>
+      </div>
+    </div>
+
+    <!-- Active Timer Floating Banner -->
+    <div id="global-timer-bar" class="timer-banner hidden">
+      <div class="timer-banner-info">
+        <span id="global-timer-dot" class="timer-dot"></span>
+        <span id="global-timer-label" style="font-weight:700;font-size:0.86rem;"></span>
+        <span id="global-timer-time" class="timer-clock tabular-nums">00:00</span>
+      </div>
+      <div class="row-gap">
+        <button id="global-timer-plus1" type="button" class="btn btn-secondary btn-sm">+1分</button>
+        <button id="global-timer-toggle" type="button" class="btn btn-secondary btn-sm">一時停止</button>
+        <button id="global-timer-done" type="button" class="btn btn-primary btn-sm">完了</button>
+        <button id="global-timer-stop" type="button" class="btn btn-ghost btn-sm">中止</button>
+      </div>
+    </div>
+
+    <!-- ==================== MAIN PANELS ==================== -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: RECORD ==================== -->
+      <section id="panel-record" class="panel-stack">
+        <div class="grid-record">
+          <!-- Left Column -->
+          <div class="panel-stack">
+            <!-- Date & Course Card -->
+            <div class="card stack-md">
+              <div class="card-header" style="margin-bottom:0;">
+                <h2 class="card-title">練習日とコース</h2>
+                <span id="record-status-pill" class="pill pill-muted">新規記録</span>
+              </div>
+
+              <div class="date-bar">
+                <button id="date-prev-btn" type="button" class="btn btn-secondary btn-sm" aria-label="前日">◀</button>
+                <input id="record-date-input" type="date" class="field-input tabular-nums" />
+                <button id="date-next-btn" type="button" class="btn btn-secondary btn-sm" aria-label="翌日">▶</button>
+                <button id="date-today-btn" type="button" class="btn btn-secondary btn-sm">今日</button>
+              </div>
+              <div id="record-date-label" class="muted"></div>
+
+              <div>
+                <div class="row-between" style="margin-bottom:6px;">
+                  <span class="field-label" style="margin:0;">練習コース</span>
+                  <button id="goto-course-editor-btn" type="button" class="btn-ghost btn-sm" style="font-size:0.75rem;">コースを編集</button>
+                </div>
+                <div id="course-selector-grid" class="course-grid"></div>
+              </div>
+            </div>
+
+            <!-- Lifting Input Card -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">リフティング最高回数</h2>
+                <button id="lifting-clear-btn" type="button" class="btn-ghost btn-sm">未記入にする</button>
+              </div>
+
+              <div class="lifting-stepper">
+                <button id="lift-m5" type="button" class="step-btn tabular-nums">-5</button>
+                <button id="lift-m1" type="button" class="step-btn" aria-label="1回減らす">−</button>
+                <div class="lifting-input-wrap">
+                  <input id="lifting-input" type="number" min="0" max="9999" inputmode="numeric" placeholder="未" class="field-input tabular-nums" />
+                  <span class="lifting-unit">回</span>
+                </div>
+                <button id="lift-p1" type="button" class="step-btn" aria-label="1回増やす">＋</button>
+                <button id="lift-p5" type="button" class="step-btn tabular-nums">+5</button>
+              </div>
+
+              <div class="quick-chips">
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="10">10回</button>
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="12">12回</button>
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="15">15回</button>
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="20">20回</button>
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="25">25回</button>
+                <button type="button" class="chip-btn tabular-nums" data-quick-lift="29">29回</button>
+              </div>
+
+              <div id="lifting-progress-box" class="progress-box"></div>
+            </div>
+
+            <!-- Condition, Weather & Memo (Optional Metadata) -->
+            <div class="card stack-md">
+              <div class="card-header" style="margin-bottom:0;">
+                <h2 class="card-title">体調・天気・ひとことメモ</h2>
+                <span class="muted">任意</span>
+              </div>
+
+              <div>
+                <span class="field-label">体調</span>
+                <div id="condition-chips" class="row-gap">
+                  <button type="button" class="chip-btn" data-condition="genki">😄 元気</button>
+                  <button type="button" class="chip-btn" data-condition="normal">🙂 ふつう</button>
+                  <button type="button" class="chip-btn" data-condition="tired">😮‍💨 疲れ気味</button>
+                </div>
+              </div>
+
+              <div>
+                <span class="field-label">天気・場所</span>
+                <div id="weather-chips" class="row-gap">
+                  <button type="button" class="chip-btn" data-weather="sunny">☀️ 晴れ</button>
+                  <button type="button" class="chip-btn" data-weather="cloudy">☁️ くもり</button>
+                  <button type="button" class="chip-btn" data-weather="indoor">🏠 雨・室内</button>
+                  <button type="button" class="chip-btn" data-weather="cold">❄️ 寒い</button>
+                </div>
+              </div>
+
+              <div>
+                <label for="record-note-input" class="field-label">ひとことメモ</label>
+                <textarea id="record-note-input" rows="2" placeholder="例：インステップが安定してきた！次は左足も練習しよう" class="field-textarea"></textarea>
+              </div>
+            </div>
+
+            <!-- Save / Delete -->
+            <div class="row-gap">
+              <button id="save-record-btn" type="button" class="btn btn-primary btn-lg" style="flex:1;">
+                ✓ この日の記録を保存
+              </button>
+              <button id="delete-record-btn" type="button" class="btn btn-danger btn-lg hidden">
+                削除
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Column: Checklist & Built-in Timer -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="checklist-title" class="card-title">60分コース メニュー</h2>
+                <p class="card-subtitle">タップで完了チェック・右のタイマーで時間計測</p>
+              </div>
+              <div class="row-gap">
+                <button id="check-all-btn" type="button" class="btn btn-secondary btn-sm">すべて完了</button>
+                <button id="uncheck-all-btn" type="button" class="btn btn-ghost btn-sm">クリア</button>
+              </div>
+            </div>
+
+            <div class="row-between" style="font-size:0.82rem;">
+              <strong id="checklist-count-label" class="tabular-nums">0 / 6 完了</strong>
+              <span id="checklist-min-label" class="muted tabular-nums">目安 0分 / 60分</span>
+            </div>
+            <div class="progress-track">
+              <div id="checklist-bar" class="progress-fill" style="width:0%"></div>
+            </div>
+
+            <div id="menu-checklist" class="checklist-items"></div>
+
+            <div id="extra-done-box" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+              <div class="muted" style="margin-bottom:6px;">コース外の実施項目（JSON由来）:</div>
+              <div id="extra-done-chips" class="row-gap"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: CALENDAR & HISTORY ==================== -->
+      <section id="panel-calendar" class="panel-stack hidden">
+        <div class="card month-toolbar">
+          <div class="month-nav">
+            <button id="cal-prev-btn" type="button" class="btn btn-secondary btn-sm" aria-label="前の月">◀</button>
+            <div id="cal-month-title" class="month-label tabular-nums">2026年12月</div>
+            <button id="cal-next-btn" type="button" class="btn btn-secondary btn-sm" aria-label="次の月">▶</button>
+          </div>
+          <div class="goal-inline-form">
+            <label for="month-goal-input" class="muted" style="white-space:nowrap;">今月の目標</label>
+            <input id="month-goal-input" type="text" placeholder="例: 29回安定" class="field-input" />
+            <button id="save-goal-btn" type="button" class="btn btn-primary btn-sm">保存</button>
+          </div>
+        </div>
+
+        <div id="month-kpi-grid" class="kpi-grid"></div>
+
+        <div class="grid-calendar">
+          <div class="card">
+            <div class="cal-weekdays">
+              <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+            </div>
+            <div id="calendar-grid" class="cal-grid"></div>
+            <div class="row-gap muted" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+              <span class="row-gap" style="gap:5px;"><span class="dot-mini" style="background:var(--primary);"></span>全項目完了</span>
+              <span class="row-gap" style="gap:5px;"><span class="dot-mini" style="background:var(--accent);"></span>一部実施</span>
+              <span>日付タップで詳細・編集</span>
+            </div>
+          </div>
+
+          <div class="card stack-md">
+            <div class="row-between">
+              <h3 id="cal-detail-title" class="card-title">選択日の記録</h3>
+              <button id="cal-edit-btn" type="button" class="btn btn-primary btn-sm">記録・編集</button>
+            </div>
+            <div id="cal-detail-body" class="stack-sm"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">練習履歴一覧</h3>
+            <div class="segmented">
+              <button id="history-month-btn" type="button" class="is-active">この月のみ</button>
+              <button id="history-all-btn" type="button">全期間</button>
+            </div>
+          </div>
+          <div id="history-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: ANALYTICS & BADGES ==================== -->
+      <section id="panel-analytics" class="panel-stack hidden">
+        <div id="analytics-kpi-grid" class="kpi-grid"></div>
+
+        <div class="card stack-md">
+          <div class="card-header" style="margin-bottom:0;">
+            <div>
+              <h2 class="card-title">リフティング回数の推移</h2>
+              <p class="card-subtitle">ポイントをタップするとその日の記録を確認できます</p>
+            </div>
+            <div class="segmented">
+              <button type="button" class="chart-range-btn is-active" data-range="all">全期間</button>
+              <button type="button" class="chart-range-btn" data-range="10">直近10回</button>
+              <button type="button" class="chart-range-btn" data-range="month">最新月</button>
+            </div>
+          </div>
+          <div id="lifting-chart-box" class="chart-scroll"></div>
+          <div id="chart-detail-bar" class="progress-box" style="margin-top:0;">
+            グラフ上のポイントを選ぶと詳細が表示されます
+          </div>
+        </div>
+
+        <!-- Badges / Trophies -->
+        <div class="card stack-md">
+          <div class="card-header" style="margin-bottom:0;">
+            <div>
+              <h2 class="card-title">獲得バッジ・トロフィー</h2>
+              <p id="badge-summary-text" class="card-subtitle">自主練の積み重ねでバッジが増えます</p>
+            </div>
+          </div>
+          <div id="badge-grid" class="badge-grid"></div>
+        </div>
+
+        <div class="grid-two">
+          <div class="card stack-md">
+            <div>
+              <h3 class="card-title">メニュー別 実施率（60分コース）</h3>
+              <p class="card-subtitle">どのメニューが安定してできているか確認</p>
+            </div>
+            <div id="menu-rate-list" class="stack-sm"></div>
+          </div>
+
+          <div class="card stack-md">
+            <div>
+              <h3 class="card-title">目標達成に向けたアドバイス</h3>
+              <p class="card-subtitle">最新の記録傾向から自動でヒントを表示</p>
+            </div>
+            <div id="coaching-list" class="stack-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: DATA / JSON / SUMMARY ==================== -->
+      <section id="panel-data" class="panel-stack hidden">
+        <div class="grid-two">
+          <div class="card stack-md">
+            <div class="card-header" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title">JSON連携（完全互換）</h2>
+                <p class="card-subtitle">従来の goals / records 形式をそのまま読み書きできます</p>
+              </div>
+            </div>
+
+            <div class="row-between">
+              <div class="segmented" aria-label="出力形式切替">
+                <button id="export-mode-compat" type="button" class="is-active">互換シンプルJSON</button>
+                <button id="export-mode-full" type="button">フルバックアップ</button>
+              </div>
+              <div class="row-gap">
+                <button id="copy-json-btn" type="button" class="btn btn-secondary btn-sm">コピー</button>
+                <button id="download-json-btn" type="button" class="btn btn-primary btn-sm">.json保存</button>
+              </div>
+            </div>
+
+            <div class="progress-box row-between" style="margin-top:0;">
+              <span>保存した <strong>.json</strong> ファイルを読み込む</span>
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                ファイル選択
+                <input id="import-file-input" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+            </div>
+
+            <div>
+              <div class="row-between" style="margin-bottom:6px;">
+                <label for="json-editor" class="field-label" style="margin:0;">JSONプレビュー / 貼り付け欄</label>
+                <button id="refresh-json-btn" type="button" class="btn-ghost btn-sm">最新に戻す</button>
+              </div>
+              <textarea id="json-editor" rows="13" spellcheck="false" class="field-textarea mono-box"></textarea>
+            </div>
+
+            <div class="row-between">
+              <div class="row-gap">
+                <button id="import-replace-btn" type="button" class="btn btn-primary btn-sm">上書き読み込み</button>
+                <button id="import-merge-btn" type="button" class="btn btn-secondary btn-sm">既存データとマージ</button>
+              </div>
+              <button id="reset-sample-btn" type="button" class="btn-ghost btn-sm" style="color:var(--danger);">初期17日分に戻す</button>
+            </div>
+            <div id="json-error" class="hidden" style="color:var(--danger);font-size:0.82rem;font-weight:600;"></div>
+          </div>
+
+          <div class="card stack-md">
+            <div class="card-header" style="margin-bottom:0;">
+              <div>
+                <h2 class="card-title">テキストまとめ自動生成</h2>
+                <p class="card-subtitle">LINEやメモ帳にそのまま貼れるまとめ形式</p>
+              </div>
+              <button id="copy-summary-btn" type="button" class="btn btn-primary btn-sm">まとめをコピー</button>
+            </div>
+            <label class="row-gap muted" style="cursor:pointer;">
+              <input id="summary-include-notes" type="checkbox" checked />
+              <span>メモ・体調・天気がある日は一緒に出力する</span>
+            </label>
+            <textarea id="summary-preview" rows="18" readonly class="field-textarea mono-box"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: SETTINGS & CUSTOM COURSES ==================== -->
+      <section id="panel-settings" class="panel-stack hidden">
+        <!-- Course Customizer -->
+        <div class="card stack-md">
+          <div class="card-header" style="margin-bottom:0;">
+            <div>
+              <h2 class="card-title">コース・メニューのカスタマイズ</h2>
+              <p class="card-subtitle">既存コースの分数変更や、雨の日・試合前などのオリジナルコース追加ができます</p>
+            </div>
+            <div class="row-gap">
+              <button id="add-course-btn" type="button" class="btn btn-primary btn-sm">＋ 新しいコースを追加</button>
+              <button id="reset-courses-btn" type="button" class="btn btn-ghost btn-sm">初期コースに戻す</button>
+            </div>
+          </div>
+
+          <div id="course-editor-tabs" class="row-gap"></div>
+          <div id="course-editor-panel" class="stack-md"></div>
+        </div>
+
+        <div class="grid-two">
+          <!-- Timer Sound & Display Settings -->
+          <div class="card stack-md">
+            <h2 class="card-title">タイマー音・表示設定</h2>
+
+            <div>
+              <label for="sound-preset-select" class="field-label">タイマー終了音</label>
+              <div class="row-gap">
+                <select id="sound-preset-select" class="field-select" style="flex:1;">
+                  <option value="whistle">ホイッスル風（ピーッ！）</option>
+                  <option value="chime">明るいチャイム（ドミソ♪）</option>
+                  <option value="beep">電子音（ピピピッ）</option>
+                  <option value="silent">サイレント（音なし）</option>
+                </select>
+                <button id="test-sound-btn" type="button" class="btn btn-secondary btn-sm">テスト再生</button>
+              </div>
+            </div>
+
+            <label class="row-gap" style="cursor:pointer;">
+              <input id="countdown-beep-toggle" type="checkbox" />
+              <span style="font-size:0.86rem;">残り3秒からカウントダウン音を鳴らす（3・2・1）</span>
+            </label>
+
+            <label class="row-gap" style="cursor:pointer;">
+              <input id="confetti-toggle" type="checkbox" />
+              <span style="font-size:0.86rem;">自己ベスト更新・全完了時にお祝い演出を表示する</span>
+            </label>
+
+            <div>
+              <span class="field-label">カラーテーマ</span>
+              <div class="segmented">
+                <button type="button" class="theme-pref-btn" data-theme-pref="system">自動</button>
+                <button type="button" class="theme-pref-btn" data-theme-pref="light">ライト</button>
+                <button type="button" class="theme-pref-btn" data-theme-pref="dark">ダーク</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PWA Home Screen Guide -->
+          <div class="card stack-md">
+            <div class="row-between">
+              <h2 class="card-title">スマホのホーム画面に追加</h2>
+              <button id="pwa-install-btn" type="button" class="btn btn-primary btn-sm hidden">アプリをインストール</button>
+            </div>
+            <p class="muted" style="margin:0;">ホーム画面に追加すると、普通のアプリのようにワンタップで起動でき、公園などオフライン環境でも使えます。</p>
+            <div class="progress-box stack-sm" style="margin-top:0;">
+              <div><strong>iPhone（Safari）の場合</strong><br />画面下の「共有（□↑）」ボタン →「ホーム画面に追加」をタップ</div>
+              <div><strong>Android（Chrome）の場合</strong><br />右上のメニュー「︙」→「アプリをインストール」または「ホーム画面に追加」をタップ</div>
+            </div>
+            <p class="muted" style="margin:0;">※データはこの端末のブラウザ内に保存されます。機種変更時やバックアップ時は「JSON連携」から `.json` 保存をご利用ください。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" role="tablist" aria-label="モバイルメニュー">
+    <button class="mobile-nav-btn" role="tab" aria-selected="true" data-tab="record">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+      <span>記録</span>
+    </button>
+    <button class="mobile-nav-btn" role="tab" aria-selected="false" data-tab="calendar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+      <span>履歴</span>
+    </button>
+    <button class="mobile-nav-btn" role="tab" aria-selected="false" data-tab="analytics">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      <span>成長</span>
+    </button>
+    <button class="mobile-nav-btn" role="tab" aria-selected="false" data-tab="data">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+      <span>連携</span>
+    </button>
+    <button class="mobile-nav-btn" role="tab" aria-selected="false" data-tab="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal-box stack-md" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div>
+        <h3 id="confirm-title" class="card-title" style="font-size:1.02rem;">確認</h3>
+        <p id="confirm-message" class="muted" style="margin:6px 0 0;"></p>
+      </div>
+      <div class="row-gap" style="justify-content:flex-end;">
+        <button id="confirm-cancel-btn" type="button" class="btn btn-secondary btn-sm">キャンセル</button>
+        <button id="confirm-ok-btn" type="button" class="btn btn-primary btn-sm">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
