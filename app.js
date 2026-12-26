@@ -1644,7 +1644,121 @@
     }
   }
 
+  // ==================== VOICE INPUT (WEB SPEECH API, ja-JP) ====================
+  let memoRecognition = null;
+  let memoVoiceActive = false;
+  let memoVoiceBaseText = '';
+  let memoVoiceGotFinal = false;
+
+  function setVoiceUi(isRecording, statusMsg) {
+    const btn = document.getElementById('btn-memo-voice');
+    const st = document.getElementById('memo-voice-status');
+    if (btn) {
+      btn.classList.toggle('recording', isRecording);
+      btn.setAttribute('aria-pressed', String(isRecording));
+      btn.textContent = isRecording ? '🔴 話してね（とめる）' : '🎤 こえで入力';
+    }
+    if (st) {
+      if (statusMsg) {
+        st.textContent = statusMsg;
+        st.classList.remove('hidden');
+      } else {
+        st.textContent = '';
+        st.classList.add('hidden');
+      }
+    }
+  }
+
+  function stopVoiceInput() {
+    if (memoRecognition) {
+      try { memoRecognition.stop(); } catch (_) {}
+    }
+    memoVoiceActive = false;
+    setVoiceUi(false, '');
+  }
+
+  function toggleMemoVoiceInput() {
+    if (memoVoiceActive) {
+      stopVoiceInput();
+      return;
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      const ta = document.getElementById('input-memo');
+      if (ta) ta.focus();
+      showToast('🎤 このブラウザは音声ボタン未対応です。キーボードのマイクを使ってね', false);
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'ja-JP';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+
+      const ta = document.getElementById('input-memo');
+      memoVoiceBaseText = ta ? ta.value.trim() : '';
+      memoVoiceGotFinal = false;
+      memoRecognition = rec;
+      memoVoiceActive = true;
+      setVoiceUi(true, '🎤 ききとり中… ひとことメモを話してね！');
+
+      rec.onresult = (event) => {
+        let finalText = '';
+        let interimText = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const piece = event.results[i][0] ? event.results[i][0].transcript : '';
+          if (event.results[i].isFinal) finalText += piece;
+          else interimText += piece;
+        }
+        const spoken = (finalText + interimText).trim();
+        if (spoken) {
+          setVoiceUi(true, `🎤 「${spoken}」`);
+        }
+        if (finalText.trim() && ta) {
+          memoVoiceGotFinal = true;
+          const combined = memoVoiceBaseText ? `${memoVoiceBaseText} ${finalText.trim()}` : finalText.trim();
+          ta.value = combined.slice(0, 200);
+        }
+      };
+
+      rec.onerror = (event) => {
+        const code = event && event.error;
+        memoVoiceActive = false;
+        memoRecognition = null;
+        setVoiceUi(false, '');
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          showToast('🎤 マイクの許可をオンにしてね', false);
+        } else if (code === 'no-speech') {
+          showToast('🎤 声が聞こえなかったよ。もう一回おしてみてね', false);
+        } else if (code !== 'aborted') {
+          showToast('🎤 うまく聞き取れなかったよ。もう一回ためしてね', false);
+        }
+      };
+
+      rec.onend = () => {
+        const hadFinal = memoVoiceGotFinal;
+        memoVoiceActive = false;
+        memoRecognition = null;
+        setVoiceUi(false, '');
+        if (hadFinal) {
+          showToast('🎤 こえでメモを入れたよ！', false);
+        }
+      };
+
+      rec.start();
+    } catch (_) {
+      memoVoiceActive = false;
+      memoRecognition = null;
+      setVoiceUi(false, '');
+      showToast('🎤 音声入力をはじめられませんでした', false);
+    }
+  }
+
   function closeDayModal(fromPopstate) {
+    stopVoiceInput();
     document.getElementById('day-modal').classList.remove('open');
     activeDateKey = null;
     restoreBodyScrollIfNoModal();
@@ -2122,6 +2236,8 @@
     draftWeather = draftWeather === b.getAttribute('data-weather') ? '' : b.getAttribute('data-weather');
     renderStampSelections();
   });
+
+  document.getElementById('btn-memo-voice').addEventListener('click', toggleMemoVoiceInput);
 
   document.querySelectorAll('.quick-chip[data-chip]').forEach((btn) => {
     btn.addEventListener('click', () => {

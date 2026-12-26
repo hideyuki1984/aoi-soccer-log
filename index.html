@@ -390,8 +390,12 @@
         </div>
 
         <div id="memo-section-anchor">
-          <div class="field-label"><span>5. ひとことメモ（任意）</span></div>
-          <textarea id="input-memo" class="memo-textarea" maxlength="200" placeholder="例：きょうはインサイドが上手かった！"></textarea>
+          <div class="field-label">
+            <span>5. ひとことメモ（任意）</span>
+            <button id="btn-memo-voice" class="voice-btn" type="button" aria-pressed="false">🎤 こえで入力</button>
+          </div>
+          <div id="memo-voice-status" class="voice-status hidden" role="status" aria-live="polite"></div>
+          <textarea id="input-memo" class="memo-textarea" maxlength="200" placeholder="例：きょうはインサイドが上手かった！（🎤ボタンでしゃべって入れられるよ）"></textarea>
           <div class="quick-chips">
             <button class="quick-chip" type="button" data-chip="きょうはインサイドが上手かった！">インサイドが上手かった！</button>
             <button class="quick-chip" type="button" data-chip="楽しく練習できた！">楽しく練習できた！</button>
