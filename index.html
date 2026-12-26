@@ -60,6 +60,7 @@
         </div>
       </div>
       <div class="timer-float-actions">
+        <button id="btn-timer-skip-prep" class="timer-pill-btn done hidden" type="button">すぐスタート</button>
         <button id="btn-timer-plus1" class="timer-pill-btn" type="button">+1分</button>
         <button id="btn-timer-pause" class="timer-pill-btn" type="button">いちじ停止</button>
         <button id="btn-timer-finish" class="timer-pill-btn done" type="button">できた！</button>
@@ -558,20 +559,40 @@
         <!-- Subtab 3: Timer Sound & PWA -->
         <div id="subpanel-sound" class="hidden" style="display:flex;flex-direction:column;gap:13px;">
           <div class="settings-box">
-            <div class="field-label" style="margin-bottom:0;">⏱ タイマー終了音の設定</div>
-            <div class="sound-row">
-              <select id="select-sound-preset" class="text-input" style="flex:1;">
+            <div class="field-label" style="margin-bottom:0;">⏱ タイマー音・カウントダウン設定</div>
+
+            <div>
+              <label for="select-prep-countdown" class="lib-sub" style="display:block;margin-bottom:4px;">はじまる前の準備カウント（3・2・1・スタート！）</label>
+              <select id="select-prep-countdown" class="text-input">
+                <option value="3">3秒前から（おすすめ）</option>
+                <option value="5">5秒前から（ゆったり準備）</option>
+                <option value="0">なし（すぐスタート）</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="select-end-countdown" class="lib-sub" style="display:block;margin-bottom:4px;">おわる前のラストカウントダウン</label>
+              <select id="select-end-countdown" class="text-input">
+                <option value="5">5秒前から（5・4・3・2・1）</option>
+                <option value="3">3秒前から（3・2・1）</option>
+                <option value="0">なし（終了音のみ）</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="select-sound-preset" class="lib-sub" style="display:block;margin-bottom:4px;">おわりの合図音</label>
+              <select id="select-sound-preset" class="text-input">
                 <option value="whistle">ホイッスル風（ピーッ！）</option>
                 <option value="chime">明るいチャイム（ドミソ♪）</option>
                 <option value="beep">電子音（ピピピッ）</option>
                 <option value="silent">サイレント（音なし）</option>
               </select>
-              <button id="btn-test-sound" type="button" class="outline-btn">🔊 テスト再生</button>
             </div>
-            <label style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;cursor:pointer;">
-              <input id="chk-countdown-beep" type="checkbox" />
-              <span>残り3秒からカウントダウン音を鳴らす（3・2・1）</span>
-            </label>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button id="btn-test-prep-sound" type="button" class="outline-btn">🔊 開始カウントを試す</button>
+              <button id="btn-test-sound" type="button" class="outline-btn sky">🔊 終了カウントを試す</button>
+            </div>
           </div>
 
           <div class="settings-box">
