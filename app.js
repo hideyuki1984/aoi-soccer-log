@@ -6,6 +6,7 @@
   const VIDEO_DB_NAME = 'aoi_soccer_videos_db_v1';
   const VIDEO_STORE_NAME = 'videos';
   const WEEKDAYS_JP = ['日', '月', '火', '水', '木', '金', '土'];
+  const CIRCLE_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'];
 
   const CONDITION_META = {
     genki: { label: 'げんき', emoji: '😄' },
@@ -20,118 +21,39 @@
     cold: { label: 'さむい', emoji: '❄️' }
   };
 
-  // Official フミコーチ courses with both internal check IDs and canonical JSON done tags
   const DEFAULT_COURSES = {
     '60': {
       id: '60',
       shortLabel: '60分',
+      compactLabel: '60',
       name: '60分コース',
       subtitle: 'しっかり自主練',
       items: [
-        {
-          id: 'w60',
-          doneTag: '①アップ',
-          name: 'ウォーミングアップ',
-          minutes: 10,
-          time: '10分',
-          tips: ['軽いジョギング', '動的ストレッチ', 'プランク・バーピージャンプ', '体をしっかり温めよう！']
-        },
-        {
-          id: 'l60_1',
-          doneTag: '②リフティング',
-          name: 'リフティング',
-          minutes: 15,
-          time: '15分',
-          tips: ['足の甲を平らに近づける', 'ボールの中心を捉える', '安定したタッチを意識', '自己ベストに挑戦！']
-        },
-        {
-          id: 'b60',
-          doneTag: '③ボールC',
-          name: 'ボールコントロール',
-          minutes: 20,
-          time: '20分',
-          tips: ['自由なドリブル', 'インサイドタッチ・アウトロール', 'テニスボールを使ったボールタッチ', '動きを自由に組み合わせよう！']
-        },
-        {
-          id: 't60',
-          doneTag: '④テニス',
-          name: 'テニスボール',
-          minutes: 5,
-          time: '5分',
-          tips: ['両手で交互にキャッチ', 'リズムよく続ける', '目と手の連動を意識！']
-        },
-        {
-          id: 'l60_2',
-          doneTag: '⑤リフ2回目',
-          name: 'リフティング（2回目）',
-          minutes: 5,
-          time: '5分',
-          tips: ['最後にもう一度チャレンジ！', '最初と比べてどうだったかな？', '回数よりも丁寧なタッチを大切に！']
-        },
-        {
-          id: 'f60',
-          doneTag: '⑥仕上げ',
-          name: '仕上げトレーニング',
-          minutes: 5,
-          time: '約5分',
-          tips: ['バーピージャンプ・プランク', '30秒運動＋10秒休憩', '交互に実施し、体力に合わせて回数を調整']
-        }
+        { id: 'w60', doneTag: '①アップ', name: 'ウォーミングアップ', minutes: 10, time: '10分', tips: ['軽いジョギング', '動的ストレッチ', 'プランク・バーピージャンプ', '体をしっかり温めよう！'] },
+        { id: 'l60_1', doneTag: '②リフティング', name: 'リフティング', minutes: 15, time: '15分', tips: ['足の甲を平らに近づける', 'ボールの中心を捉える', '安定したタッチを意識', '自己ベストに挑戦！'] },
+        { id: 'b60', doneTag: '③ボールC', name: 'ボールコントロール', minutes: 20, time: '20分', tips: ['自由なドリブル', 'インサイドタッチ・アウトロール', 'テニスボールを使ったボールタッチ', '動きを自由に組み合わせよう！'] },
+        { id: 't60', doneTag: '④テニス', name: 'テニスボール', minutes: 5, time: '5分', tips: ['両手で交互にキャッチ', 'リズムよく続ける', '目と手の連動を意識！'] },
+        { id: 'l60_2', doneTag: '⑤リフ2回目', name: 'リフティング（2回目）', minutes: 5, time: '5分', tips: ['最後にもう一度チャレンジ！', '最初と比べてどうだったかな？', '回数よりも丁寧なタッチを大切に！'] },
+        { id: 'f60', doneTag: '⑥仕上げ', name: '仕上げトレーニング', minutes: 5, time: '約5分', tips: ['バーピージャンプ・プランク', '30秒運動＋10秒休憩', '交互に実施し、体力に合わせて回数を調整'] }
       ]
     },
     '30': {
       id: '30',
       shortLabel: '30分',
+      compactLabel: '30',
       name: '30分コース',
       subtitle: '基本の自主練',
       items: [
-        {
-          id: 'w30',
-          doneTag: '①アップ',
-          name: 'ウォーミングアップ',
-          minutes: 3,
-          time: '3分',
-          tips: ['軽い足踏み・ステップ', 'プランク30秒・バーピージャンプ30秒', '無理のないペースで体を温める']
-        },
-        {
-          id: 'l30',
-          doneTag: '②リフティング',
-          name: 'リフティング',
-          minutes: 10,
-          time: '10分',
-          tips: ['足の甲を平らに近づける', 'ボールを高く上げすぎない', 'まずは29回を安定させよう！']
-        },
-        {
-          id: 'a30',
-          doneTag: '③アジリティ',
-          name: 'アジリティ',
-          minutes: 5,
-          time: '5分',
-          tips: ['反復横跳び', '左右への素早い切り返し', '速さだけでなく、正確な動きを意識！']
-        },
-        {
-          id: 'b30',
-          doneTag: '④ボールC',
-          name: 'ボールコントロール',
-          minutes: 9,
-          time: '9分',
-          tips: ['自由にドリブル', 'インサイドタッチ', 'アウトロール', '3つの動きを自由に組み合わせよう！']
-        },
-        {
-          id: 't30',
-          doneTag: '⑤テニス',
-          name: 'テニスボール',
-          minutes: 3,
-          time: '3分',
-          tips: ['両手で交互にキャッチ', 'ボールをよく見て反応', '落としても何度でも挑戦！']
-        }
+        { id: 'w30', doneTag: '①アップ', name: 'ウォーミングアップ', minutes: 3, time: '3分', tips: ['軽い足踏み・ステップ', 'プランク30秒・バーピージャンプ30秒', '無理のないペースで体を温める'] },
+        { id: 'l30', doneTag: '②リフティング', name: 'リフティング', minutes: 10, time: '10分', tips: ['足の甲を平らに近づける', 'ボールを高く上げすぎない', 'まずは29回を安定させよう！'] },
+        { id: 'a30', doneTag: '③アジリティ', name: 'アジリティ', minutes: 5, time: '5分', tips: ['反復横跳び', '左右への素早い切り返し', '速さだけでなく、正確な動きを意識！'] },
+        { id: 'b30', doneTag: '④ボールC', name: 'ボールコントロール', minutes: 9, time: '9分', tips: ['自由にドリブル', 'インサイドタッチ', 'アウトロール', '3つの動きを自由に組み合わせよう！'] },
+        { id: 't30', doneTag: '⑤テニス', name: 'テニスボール', minutes: 3, time: '3分', tips: ['両手で交互にキャッチ', 'ボールをよく見て反応', '落としても何度でも挑戦！'] }
       ]
     }
   };
 
-  const DEFAULT_SETTINGS = {
-    soundPreset: 'whistle',
-    countdownBeep: true
-  };
+  const DEFAULT_SETTINGS = { soundPreset: 'whistle', countdownBeep: true };
 
   const ALL_60 = { w60: true, l60_1: true, b60: true, t60: true, l60_2: true, f60: true };
   const INITIAL_HISTORY_RECORDS = {
@@ -154,16 +76,7 @@
     '2026-12-22': { course: '60', checks: { l60_1: true, b60: true }, lifting: 11, memo: '' }
   };
 
-  const MENU_FILTER_NAMES = [
-    'すべて',
-    'ウォーミングアップ',
-    'リフティング',
-    'アジリティ',
-    'ボールコントロール',
-    'テニスボール',
-    '仕上げトレーニング'
-  ];
-
+  const MENU_FILTER_NAMES = ['すべて', 'ウォーミングアップ', 'リフティング', 'アジリティ', 'ボールコントロール', 'テニスボール', '仕上げトレーニング'];
   const EXTRA_CHEERS = [
     '🌟 あおいくんにはパワーがある！今日も楽しくチャレンジしよう！',
     '⚽ パワーをコントロール＋アジリティで鬼に金棒！',
@@ -179,23 +92,17 @@
   const formatMonthKey = (y, mIdx) => `${y}-${pad2(mIdx + 1)}`;
 
   function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function formatDateJP(dateKey) {
     const [y, m, d] = dateKey.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    return `${y}年${m}月${d}日（${WEEKDAYS_JP[dt.getDay()]}）`;
+    return `${y}年${m}月${d}日（${WEEKDAYS_JP[new Date(y, m - 1, d).getDay()]}）`;
   }
 
   function formatShortDateJP(dateKey) {
     const [y, m, d] = dateKey.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    return `${m}月${d}日（${WEEKDAYS_JP[dt.getDay()]}）`;
+    return `${m}月${d}日（${WEEKDAYS_JP[new Date(y, m - 1, d).getDay()]}）`;
   }
 
   function formatDuration(sec) {
@@ -226,12 +133,7 @@
 
   function getTodayParts() {
     const now = new Date();
-    return {
-      year: now.getFullYear(),
-      monthIndex: now.getMonth(),
-      day: now.getDate(),
-      key: formatDateKey(now.getFullYear(), now.getMonth(), now.getDate())
-    };
+    return { year: now.getFullYear(), monthIndex: now.getMonth(), day: now.getDate(), key: formatDateKey(now.getFullYear(), now.getMonth(), now.getDate()) };
   }
 
   function shiftDateKey(dateKey, deltaDays) {
@@ -261,20 +163,15 @@
           const mins = Math.max(1, Math.min(180, Math.floor(Number(it.minutes) || parseInt(String(it.time || '5').replace(/[^0-9]/g, ''), 10) || 5)));
           const name = String(it.name || it.label || it.key || `メニュー${idx + 1}`).trim();
           const doneTag = String(it.doneTag || it.key || name).trim();
-          return {
-            id: String(it.id || `${id}_item_${idx}`),
-            doneTag,
-            name,
-            minutes: mins,
-            time: it.time || `${mins}分`,
-            tips: Array.isArray(it.tips) ? it.tips.map(String) : []
-          };
+          return { id: String(it.id || `${id}_item_${idx}`), doneTag, name, minutes: mins, time: it.time || `${mins}分`, tips: Array.isArray(it.tips) ? it.tips.map(String) : [] };
         });
+        const totalMin = getCourseTotalMin({ items });
         out[id] = {
           id,
-          shortLabel: c.shortLabel || (id === '60' ? '60分' : id === '30' ? '30分' : c.name || `${getCourseTotalMin({ items })}分`),
+          shortLabel: c.shortLabel || (id === '60' ? '60分' : id === '30' ? '30分' : `${totalMin}分`),
+          compactLabel: c.compactLabel || (id === '60' ? '60' : id === '30' ? '30' : String(totalMin)),
           name: c.name || (id === '60' ? '60分コース' : id === '30' ? '30分コース' : `${id}コース`),
-          subtitle: c.subtitle || `合計約${getCourseTotalMin({ items })}分`,
+          subtitle: c.subtitle || `合計約${totalMin}分`,
           items
         };
       });
@@ -282,17 +179,12 @@
     return Object.keys(out).length ? out : clone(DEFAULT_COURSES);
   }
 
-  // Convert between `done: string[]` and `checks: { [id]: true }` seamlessly
   function doneArrayToChecks(courseId, doneArr, coursesMap) {
     const cDef = coursesMap[courseId] || DEFAULT_COURSES[courseId] || DEFAULT_COURSES['60'];
     const checks = {};
     if (!Array.isArray(doneArr)) return checks;
-    const doneSet = new Set(doneArr.map(String));
-    cDef.items.forEach((it) => {
-      if (doneSet.has(it.doneTag) || doneSet.has(it.name) || doneSet.has(it.id)) {
-        checks[it.id] = true;
-      }
-    });
+    const set = new Set(doneArr.map(String));
+    cDef.items.forEach((it) => { if (set.has(it.doneTag) || set.has(it.name) || set.has(it.id)) checks[it.id] = true; });
     return checks;
   }
 
@@ -311,13 +203,9 @@
       if (!Number.isNaN(n) && n >= 0) lifting = Math.floor(n);
     }
     let checks = {};
-    if (rawRec.checks && typeof rawRec.checks === 'object' && !Array.isArray(rawRec.checks)) {
-      checks = Object.assign({}, rawRec.checks);
-    } else if (Array.isArray(rawRec.done)) {
-      checks = doneArrayToChecks(course, rawRec.done, coursesMap);
-    }
-    const memo = typeof rawRec.memo === 'string' ? rawRec.memo.trim()
-      : typeof rawRec.note === 'string' ? rawRec.note.trim() : '';
+    if (rawRec.checks && typeof rawRec.checks === 'object' && !Array.isArray(rawRec.checks)) checks = Object.assign({}, rawRec.checks);
+    else if (Array.isArray(rawRec.done)) checks = doneArrayToChecks(course, rawRec.done, coursesMap);
+    const memo = typeof rawRec.memo === 'string' ? rawRec.memo.trim() : typeof rawRec.note === 'string' ? rawRec.note.trim() : '';
     const rec = { course, checks, lifting, memo, updatedAt: rawRec.updatedAt || Date.now() };
     if (rawRec.condition && CONDITION_META[rawRec.condition]) rec.condition = rawRec.condition;
     if (rawRec.weather && WEATHER_META[rawRec.weather]) rec.weather = rawRec.weather;
@@ -327,14 +215,7 @@
   // ==================== LOCALSTORAGE ====================
   let memoryFallback = null;
   function loadState() {
-    let state = {
-      records: {},
-      goals: {},
-      courses: clone(DEFAULT_COURSES),
-      settings: { ...DEFAULT_SETTINGS },
-      historySeededV1: false
-    };
-
+    let state = { records: {}, goals: {}, courses: clone(DEFAULT_COURSES), settings: { ...DEFAULT_SETTINGS }, historySeededV1: false };
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_V2_KEY);
       if (raw) {
@@ -342,10 +223,8 @@
         if (parsed && typeof parsed === 'object') {
           state.courses = normalizeCourses(parsed.courses);
           state.settings = {
-            soundPreset: ['whistle', 'chime', 'beep', 'silent'].includes(parsed.settings && parsed.settings.soundPreset)
-              ? parsed.settings.soundPreset : DEFAULT_SETTINGS.soundPreset,
-            countdownBeep: typeof (parsed.settings && parsed.settings.countdownBeep) === 'boolean'
-              ? parsed.settings.countdownBeep : DEFAULT_SETTINGS.countdownBeep
+            soundPreset: ['whistle', 'chime', 'beep', 'silent'].includes(parsed.settings && parsed.settings.soundPreset) ? parsed.settings.soundPreset : DEFAULT_SETTINGS.soundPreset,
+            countdownBeep: typeof (parsed.settings && parsed.settings.countdownBeep) === 'boolean' ? parsed.settings.countdownBeep : DEFAULT_SETTINGS.countdownBeep
           };
           if (parsed.goals && typeof parsed.goals === 'object') state.goals = Object.assign({}, parsed.goals);
           if (parsed.records && typeof parsed.records === 'object') {
@@ -366,13 +245,7 @@
       Object.keys(INITIAL_HISTORY_RECORDS).forEach((dKey) => {
         if (!state.records[dKey]) {
           const src = INITIAL_HISTORY_RECORDS[dKey];
-          state.records[dKey] = {
-            course: src.course,
-            checks: Object.assign({}, src.checks),
-            lifting: src.lifting,
-            memo: src.memo || '',
-            updatedAt: Date.now()
-          };
+          state.records[dKey] = { course: src.course, checks: Object.assign({}, src.checks), lifting: src.lifting, memo: src.memo || '', updatedAt: Date.now() };
         }
       });
       if (!state.goals['2026-11']) state.goals['2026-11'] = '29回安定';
@@ -385,9 +258,7 @@
 
   function saveState(nextState) {
     memoryFallback = clone(nextState);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-    } catch (_) {}
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)); } catch (_) {}
   }
 
   // ==================== INDEXEDDB VIDEO STORAGE ====================
@@ -417,37 +288,31 @@
     return videoDbPromise;
   }
 
-  function stripBlob(r) {
-    return {
-      id: r.id, dateKey: r.dateKey, course: r.course, menuId: r.menuId,
-      menuName: r.menuName, menuTime: r.menuTime || '', fileName: r.fileName,
-      mimeType: r.mimeType, size: r.size || 0, duration: r.duration || 0,
-      thumbnail: r.thumbnail || '', caption: r.caption || '',
-      shared: Boolean(r.shared), createdAt: r.createdAt || Date.now()
-    };
-  }
+  const stripBlob = (r) => ({
+    id: r.id, dateKey: r.dateKey, course: r.course, menuId: r.menuId, menuName: r.menuName,
+    menuTime: r.menuTime || '', fileName: r.fileName, mimeType: r.mimeType, size: r.size || 0,
+    duration: r.duration || 0, thumbnail: r.thumbnail || '', caption: r.caption || '',
+    shared: Boolean(r.shared), createdAt: r.createdAt || Date.now()
+  });
 
   async function loadVideoIndex() {
     const db = await openVideoDb();
-    if (!db) {
-      videoIndex = Array.from(memoryVideoMap.values()).map(stripBlob).sort((a, b) => b.createdAt - a.createdAt);
-      return videoIndex;
-    }
+    if (!db) { videoIndex = Array.from(memoryVideoMap.values()).map(stripBlob).sort((a, b) => b.createdAt - a.createdAt); return videoIndex; }
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(VIDEO_STORE_NAME, 'readonly');
         const items = [];
-        const cursorReq = tx.objectStore(VIDEO_STORE_NAME).openCursor();
-        cursorReq.onsuccess = (e) => {
-          const cursor = e.target.result;
-          if (cursor) { items.push(stripBlob(cursor.value)); cursor.continue(); }
+        const req = tx.objectStore(VIDEO_STORE_NAME).openCursor();
+        req.onsuccess = (e) => {
+          const c = e.target.result;
+          if (c) { items.push(stripBlob(c.value)); c.continue(); }
           else {
             items.sort((a, b) => b.dateKey !== a.dateKey ? b.dateKey.localeCompare(a.dateKey) : b.createdAt - a.createdAt);
             videoIndex = items;
             resolve(videoIndex);
           }
         };
-        cursorReq.onerror = () => resolve(videoIndex);
+        req.onerror = () => resolve(videoIndex);
       } catch (_) { resolve(videoIndex); }
     });
   }
@@ -497,15 +362,11 @@
     return new Promise((resolve) => {
       const tempUrl = URL.createObjectURL(file);
       const video = document.createElement('video');
-      video.preload = 'metadata';
-      video.muted = true;
-      video.playsInline = true;
-      video.src = tempUrl;
+      video.preload = 'metadata'; video.muted = true; video.playsInline = true; video.src = tempUrl;
       let settled = false;
       const finish = (duration, thumbnail) => {
         if (settled) return;
-        settled = true;
-        clearTimeout(t);
+        settled = true; clearTimeout(t);
         try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {}
         URL.revokeObjectURL(tempUrl);
         resolve({ duration: duration || 0, thumbnail: thumbnail || '' });
@@ -517,8 +378,7 @@
       };
       video.onseeked = () => {
         try {
-          const vw = video.videoWidth || 320, vh = video.videoHeight || 180;
-          const scale = Math.min(1, 360 / vw);
+          const vw = video.videoWidth || 320, vh = video.videoHeight || 180, scale = Math.min(1, 360 / vw);
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(vw * scale));
           canvas.height = Math.max(1, Math.round(vh * scale));
@@ -535,8 +395,8 @@
   const today = getTodayParts();
   let viewYear = today.year;
   let viewMonth = today.monthIndex;
-  let activeTab = 'calendar'; // calendar | menu | videos | badges
-  let chartScope = 'month'; // month | all
+  let activeTab = 'calendar';
+  let chartScope = 'month';
   let cheerIndex = 0;
 
   let libMenuFilter = 'すべて';
@@ -557,21 +417,38 @@
   let noteSaveTimer = null;
 
   let settingsSubtab = 'json';
-  let jsonExportMode = 'simple'; // simple | full
+  let jsonExportMode = 'simple';
   let editingCourseId = '60';
   let deferredPwaPrompt = null;
 
-  // Accurate timestamp-based timer
-  let timerState = {
-    courseId: null,
-    itemId: null,
-    name: '',
-    endTimeMs: 0,
-    remainingSec: 0,
-    running: false,
-    lastBeepSec: -1,
-    intervalId: null
-  };
+  let timerState = { courseId: null, itemId: null, name: '', endTimeMs: 0, remainingSec: 0, running: false, lastBeepSec: -1, intervalId: null };
+
+  // ==================== HISTORY API (SO BACK BUTTON NEVER TRAPS/EXITS APP!) ====================
+  let navDepth = 0;
+  function pushAppHistory(label) {
+    try {
+      navDepth++;
+      window.history.pushState({ aoiApp: true, depth: navDepth, label }, '');
+    } catch (_) {}
+  }
+
+  function initHistoryAnchor() {
+    try {
+      window.history.replaceState({ aoiApp: true, depth: 0, label: 'calendar' }, '');
+    } catch (_) {}
+  }
+
+  window.addEventListener('popstate', () => {
+    // Priority 1: Close topmost open modal
+    if (document.getElementById('player-modal').classList.contains('open')) { closeVideoPlayer(true); return; }
+    if (document.getElementById('settings-modal').classList.contains('open')) { closeSettings(true); return; }
+    if (document.getElementById('day-modal').classList.contains('open')) { closeDayModal(true); return; }
+    if (document.getElementById('goal-modal').classList.contains('open')) { closeGoal(true); return; }
+    // Priority 2: Return to Calendar tab if on another tab
+    if (activeTab !== 'calendar') {
+      switchTab('calendar', { fromPopstate: true });
+    }
+  });
 
   // ==================== AUDIO SYNTHESIZER ====================
   let audioCtx = null;
@@ -589,8 +466,7 @@
       const ctx = getAudioCtx();
       if (!ctx) return;
       const osc = ctx.createOscillator(), g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 560;
+      osc.type = 'sine'; osc.frequency.value = 560;
       g.gain.setValueAtTime(0.07, ctx.currentTime);
       g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
       osc.connect(g); g.connect(ctx.destination);
@@ -611,21 +487,18 @@
         osc.frequency.setValueAtTime(2550, now);
         osc.frequency.linearRampToValueAtTime(2720, now + 0.08);
         osc.frequency.setValueAtTime(2650, now + 0.55);
-        lfo.frequency.value = 38;
-        lfoG.gain.value = 95;
+        lfo.frequency.value = 38; lfoG.gain.value = 95;
         lfo.connect(lfoG); lfoG.connect(osc.frequency);
         g.gain.setValueAtTime(0.001, now);
         g.gain.linearRampToValueAtTime(0.11, now + 0.04);
         g.gain.setValueAtTime(0.10, now + 0.52);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
         osc.connect(g); g.connect(ctx.destination);
-        osc.start(now); lfo.start(now);
-        osc.stop(now + 0.74); lfo.stop(now + 0.74);
+        osc.start(now); lfo.start(now); osc.stop(now + 0.74); lfo.stop(now + 0.74);
       } else if (p === 'chime') {
         [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
           const osc = ctx.createOscillator(), g = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.value = freq;
+          osc.type = 'triangle'; osc.frequency.value = freq;
           const t = now + i * 0.13;
           g.gain.setValueAtTime(0.001, t);
           g.gain.linearRampToValueAtTime(0.13, t + 0.02);
@@ -636,8 +509,7 @@
       } else {
         [0, 0.18, 0.36].forEach((off, i) => {
           const osc = ctx.createOscillator(), g = ctx.createGain();
-          osc.type = 'square';
-          osc.frequency.value = i === 2 ? 1100 : 880;
+          osc.type = 'square'; osc.frequency.value = i === 2 ? 1100 : 880;
           const t = now + off;
           g.gain.setValueAtTime(0.06, t);
           g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
@@ -669,9 +541,7 @@
   }
 
   function finishTimer() {
-    const doneCourse = timerState.courseId;
-    const doneItem = timerState.itemId;
-    const doneName = timerState.name;
+    const doneCourse = timerState.courseId, doneItem = timerState.itemId, doneName = timerState.name;
     playTimerSound();
     stopTimer();
     if (document.getElementById('day-modal').classList.contains('open') && draftCourse === doneCourse && doneItem) {
@@ -685,10 +555,7 @@
 
   function startMenuTimer(courseId, itemId, name, minutes) {
     getAudioCtx();
-    if (timerState.courseId === courseId && timerState.itemId === itemId) {
-      toggleTimerPause();
-      return;
-    }
+    if (timerState.courseId === courseId && timerState.itemId === itemId) { toggleTimerPause(); return; }
     if (timerState.intervalId) clearInterval(timerState.intervalId);
     const totalSec = Math.max(1, Number(minutes) || 5) * 60;
     timerState = {
@@ -701,17 +568,14 @@
         if (!timerState.running) return;
         const rem = Math.max(0, Math.ceil((timerState.endTimeMs - Date.now()) / 1000));
         timerState.remainingSec = rem;
-        if (rem <= 3 && rem >= 1 && rem !== timerState.lastBeepSec) {
-          timerState.lastBeepSec = rem;
-          playCountdownTick();
-        }
+        if (rem <= 3 && rem >= 1 && rem !== timerState.lastBeepSec) { timerState.lastBeepSec = rem; playCountdownTick(); }
         if (rem <= 0) { finishTimer(); return; }
         renderTimerBar();
       }, 250)
     };
     renderTimerBar();
     if (document.getElementById('day-modal').classList.contains('open')) renderChecklist();
-    showToast(`⏱ 「${name}」${minutes}分タイマースタート！`, false);
+    showToast(`⏱ 「${name}」${minutes}分スタート！`, false);
   }
 
   function toggleTimerPause() {
@@ -728,23 +592,18 @@
 
   function extendTimerPlus1() {
     if (!timerState.itemId) return;
-    if (timerState.running) {
-      timerState.endTimeMs += 60000;
-      timerState.remainingSec = Math.ceil((timerState.endTimeMs - Date.now()) / 1000);
-    } else {
-      timerState.remainingSec += 60;
-    }
+    if (timerState.running) { timerState.endTimeMs += 60000; timerState.remainingSec = Math.ceil((timerState.endTimeMs - Date.now()) / 1000); }
+    else timerState.remainingSec += 60;
     renderTimerBar();
   }
 
-  // ==================== HELPERS FOR STATS & BADGES ====================
+  // ==================== STATS & BADGES ====================
   function getCourseDef(courseId) {
     return appState.courses[courseId] || DEFAULT_COURSES[courseId] || Object.values(appState.courses)[0] || DEFAULT_COURSES['60'];
   }
 
   function getCurrentMonthGoal() {
-    const mKey = formatMonthKey(viewYear, viewMonth);
-    return appState.goals[mKey] || '29回安定';
+    return appState.goals[formatMonthKey(viewYear, viewMonth)] || '29回安定';
   }
 
   function getRecordStats(rec) {
@@ -764,10 +623,7 @@
     Object.keys(appState.records).sort().forEach((k) => {
       if (excludeKey && k === excludeKey) return;
       const r = appState.records[k];
-      if (r && typeof r.lifting === 'number' && r.lifting > best) {
-        best = r.lifting;
-        bestDate = k;
-      }
+      if (r && typeof r.lifting === 'number' && r.lifting > best) { best = r.lifting; bestDate = k; }
     });
     return { best, bestDate };
   }
@@ -777,10 +633,7 @@
     let running = 0;
     Object.keys(appState.records).sort().forEach((k) => {
       const r = appState.records[k];
-      if (r && typeof r.lifting === 'number' && r.lifting > running) {
-        running = r.lifting;
-        breakers.add(k);
-      }
+      if (r && typeof r.lifting === 'number' && r.lifting > running) { running = r.lifting; breakers.add(k); }
     });
     return breakers;
   }
@@ -806,14 +659,14 @@
     });
 
     return [
-      { emoji: '⚽', name: '自主練スタート', desc: 'はじめてきろくをつけた！', unlocked: totalDays >= 1 },
-      { emoji: '🔥', name: 'コツコツ15日', desc: 'ぜんぶで15日れんしゅう！', unlocked: totalDays >= 15 },
-      { emoji: '🗓️', name: '30日マスター', desc: 'ぜんぶで30日れんしゅう！', unlocked: totalDays >= 30 },
-      { emoji: '🏃', name: '4日れんぞく！', desc: '4日つづけてれんしゅう！', unlocked: maxStreak >= 4 },
-      { emoji: '🌟', name: '10回あんてい', desc: '10回いじょうを10日きろく！', unlocked: over10 >= 10 },
-      { emoji: '🚀', name: '20回のカベとっぱ', desc: 'リフティング20回いじょう！', unlocked: over20 >= 1 },
-      { emoji: '💯', name: 'パーフェクト10回', desc: 'ぜんぶクリアを10回たっせい！', unlocked: fullDays >= 10 },
-      { emoji: '🏆', name: `目標${goalNum}回クリア`, desc: `リフティング${goalNum}回たっせい！`, unlocked: allTime >= goalNum }
+      { emoji: '⚽', name: '自主練スタート', desc: 'はじめて記録をつけた', unlocked: totalDays >= 1 },
+      { emoji: '🔥', name: 'コツコツ15日', desc: '合計15日れんしゅう', unlocked: totalDays >= 15 },
+      { emoji: '🗓️', name: '30日マスター', desc: '合計30日れんしゅう', unlocked: totalDays >= 30 },
+      { emoji: '🏃', name: '4日れんぞく', desc: '4日つづけて練習した', unlocked: maxStreak >= 4 },
+      { emoji: '🌟', name: '10回あんてい', desc: '10回以上を10日記録', unlocked: over10 >= 10 },
+      { emoji: '🚀', name: '20回のカベ突破', desc: '20回以上をきろく', unlocked: over20 >= 1 },
+      { emoji: '💯', name: 'パーフェクト10回', desc: 'ぜんぶ完了を10回', unlocked: fullDays >= 10 },
+      { emoji: '🏆', name: `目標${goalNum}回クリア`, desc: `リフ${goalNum}回を達成`, unlocked: allTime >= goalNum }
     ];
   }
 
@@ -826,7 +679,7 @@
     card.className = isGold ? 'toast-card gold' : 'toast-card';
     wrap.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => wrap.classList.remove('show'), 3200);
+    toastTimer = setTimeout(() => wrap.classList.remove('show'), 2800);
   }
 
   function launchConfetti(intensity) {
@@ -838,15 +691,10 @@
     ctx.scale(dpr, dpr);
     const colors = ['#16a34a', '#22c55e', '#facc15', '#eab308', '#f59e0b', '#ffffff', '#4ade80'];
     const particles = Array.from({ length: intensity === 'high' ? 95 : 52 }, () => ({
-      x: window.innerWidth * (0.2 + Math.random() * 0.6),
-      y: -15 - Math.random() * 90,
-      vx: (Math.random() - 0.5) * 7.5,
-      vy: 2.5 + Math.random() * 4.5,
-      size: 6 + Math.random() * 7,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 0.25,
-      life: 1
+      x: window.innerWidth * (0.2 + Math.random() * 0.6), y: -15 - Math.random() * 90,
+      vx: (Math.random() - 0.5) * 7.5, vy: 2.5 + Math.random() * 4.5,
+      size: 6 + Math.random() * 7, color: colors[Math.floor(Math.random() * colors.length)],
+      rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 0.25, life: 1
     }));
     let frame = 0;
     function tick() {
@@ -857,12 +705,9 @@
         if (frame > 55) p.life -= 0.02;
         if (p.life > 0 && p.y < window.innerHeight + 30) {
           alive++;
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, p.life);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+          ctx.save(); ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
           ctx.restore();
         }
       });
@@ -874,25 +719,28 @@
   }
 
   // ==================== TAB SWITCHING ====================
-  function switchTab(tab) {
+  function switchTab(tab, opts = {}) {
+    const prev = activeTab;
     activeTab = tab;
+    if (!opts.fromPopstate && tab !== prev && tab !== 'calendar') {
+      pushAppHistory(`tab:${tab}`);
+    }
     ['calendar', 'menu', 'videos', 'badges'].forEach((t) => {
-      document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
       document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+      document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+      document.getElementById(`mob-tab-${t}`).classList.toggle('active', t === tab);
     });
     if (tab === 'menu') renderMenuGuide();
     if (tab === 'videos') renderVideoLibrary();
     if (tab === 'badges') renderBadgesView();
+    if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // ==================== RENDER MENU GUIDE (TAB 2) ====================
+  // ==================== RENDER MENU GUIDE ====================
   function renderMenuGuide() {
     const container = document.getElementById('menu-guide-courses');
     const courseIds = Object.keys(appState.courses);
-    const ordered = [
-      ...['60', '30'].filter((id) => courseIds.includes(id)),
-      ...courseIds.filter((id) => id !== '60' && id !== '30')
-    ];
+    const ordered = [...['60', '30'].filter((id) => courseIds.includes(id)), ...courseIds.filter((id) => id !== '60' && id !== '30')];
 
     container.innerHTML = '';
     ordered.forEach((courseId) => {
@@ -924,9 +772,9 @@
         </div>
         <div class="course-guide-list">${stepsHtml}</div>
         <div class="course-guide-foot">
-          <span class="course-total-tag">⏱ 合計 約${totalMin}分（${c.items.length}メニュー）</span>
+          <span class="course-total-tag">⏱ 合計 約${totalMin}分（${c.items.length}項目）</span>
           <button class="start-course-btn" type="button" data-start-course="${escapeHtml(courseId)}">
-            ▶ このコースできょうの記録をつける
+            ▶ きょうの記録をつける
           </button>
         </div>
       `;
@@ -941,8 +789,8 @@
 
       card.querySelector('[data-start-course]').addEventListener('click', () => {
         const t = getTodayParts();
-        viewYear = t.year;
-        viewMonth = t.monthIndex;
+        viewYear = t.year; viewMonth = t.monthIndex;
+        switchTab('calendar', { fromPopstate: true });
         renderAll();
         openDayModal(t.key, courseId);
       });
@@ -951,26 +799,38 @@
     });
   }
 
-  // ==================== RENDER MAIN VIEW (TAB 1) ====================
+  // ==================== RENDER MAIN VIEW ====================
   function renderAll() {
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const firstDow = new Date(viewYear, viewMonth, 1).getDay();
     const todayNow = getTodayParts();
+    const isCurrentMonth = viewYear === todayNow.year && viewMonth === todayNow.monthIndex;
+    const monthPrefixLabel = isCurrentMonth ? '今月' : `${viewMonth + 1}月`;
+
     const goalText = getCurrentMonthGoal();
     const goalNum = parseGoalNumber(goalText);
     const breakers = getRecordBreakingDates();
     const allTime = getAllTimeBest();
 
     document.getElementById('cal-month-title').textContent = `${viewYear}年 ${viewMonth + 1}月`;
+    document.getElementById('summary-goal-label').textContent = `${monthPrefixLabel}の目標`;
+    document.getElementById('summary-days-label').textContent = `${monthPrefixLabel}のれんしゅう`;
+    document.getElementById('summary-best-label').textContent = `${monthPrefixLabel}の最高きろく`;
 
-    // Badges on tabs
+    // Badges on both desktop and mobile nav
     const unsharedCount = videoIndex.filter((v) => !v.shared).length;
     const elTabVideoCount = document.getElementById('tab-video-count');
     elTabVideoCount.textContent = String(videoIndex.length);
     elTabVideoCount.classList.toggle('has-unshared', unsharedCount > 0);
 
+    const mobVidDot = document.getElementById('mob-video-count');
+    mobVidDot.textContent = String(videoIndex.length);
+    mobVidDot.classList.toggle('hidden', videoIndex.length === 0);
+
     const badges = computeBadgesList();
-    document.getElementById('tab-badge-count').textContent = String(badges.filter((b) => b.unlocked).length);
+    const gotBadges = badges.filter((b) => b.unlocked).length;
+    document.getElementById('tab-badge-count').textContent = String(gotBadges);
+    document.getElementById('mob-badge-count').textContent = String(gotBadges);
 
     let practiceDays = 0, count30 = 0, count60 = 0, countOther = 0, monthBest = 0;
     const monthChartPoints = [];
@@ -988,7 +848,7 @@
           else countOther++;
         }
         if (typeof rec.lifting === 'number' && rec.lifting > 0) {
-          monthChartPoints.push({ label: `${d}日`, compact: String(d), key: dKey, val: rec.lifting, isRecord: breakers.has(dKey) });
+          monthChartPoints.push({ label: `${d}日`, key: dKey, val: rec.lifting, isRecord: breakers.has(dKey) });
           if (rec.lifting > monthBest) monthBest = rec.lifting;
         }
         if (rec.memo && rec.memo.trim()) {
@@ -997,13 +857,13 @@
       }
     }
 
-    // Summary Cards
+    // Summary cards
     document.getElementById('summary-goal-text').textContent = goalText;
     const goalFoot = document.getElementById('summary-goal-foot');
     if (goalNum && monthBest >= goalNum) {
-      goalFoot.innerHTML = `<span class="mini-chip clear">🎉 今月の目標クリア！</span><span>最高 ${monthBest}回</span>`;
+      goalFoot.innerHTML = `<span class="mini-chip clear">🎉 目標クリア！</span><span>最高 ${monthBest}回</span>`;
     } else if (goalNum && monthBest > 0) {
-      goalFoot.innerHTML = `<span>目標まであと <strong>${goalNum - monthBest}回</strong>！がんばれ！</span>`;
+      goalFoot.innerHTML = `<span>目標まであと <strong>${goalNum - monthBest}回</strong>！</span>`;
     } else {
       goalFoot.textContent = 'まずは目標にチャレンジしよう！';
     }
@@ -1012,23 +872,23 @@
     const monthPrefix = formatMonthKey(viewYear, viewMonth);
     const monthVideos = videoIndex.filter((v) => v.dateKey.startsWith(monthPrefix)).length;
     document.getElementById('summary-days-foot').innerHTML = `
-      <span class="mini-chip c60">60分: ${count60}日</span>
-      <span class="mini-chip c30">30分: ${count30}日</span>
-      ${countOther > 0 ? `<span class="mini-chip video">ほか: ${countOther}日</span>` : ''}
-      ${monthVideos > 0 ? `<span class="mini-chip video">🎬 ${monthVideos}本</span>` : ''}
+      <span class="mini-chip c60">60分:${count60}</span>
+      <span class="mini-chip c30">30分:${count30}</span>
+      ${countOther > 0 ? `<span class="mini-chip video">他:${countOther}</span>` : ''}
+      ${monthVideos > 0 ? `<span class="mini-chip video">🎬${monthVideos}</span>` : ''}
     `;
 
     document.getElementById('summary-month-best').textContent = monthBest > 0 ? String(monthBest) : '--';
     const bestFoot = document.getElementById('summary-best-foot');
     if (allTime.best > 0) {
       bestFoot.innerHTML = (monthBest > 0 && monthBest === allTime.best)
-        ? `<span class="mini-chip record">🏆 ぜんきかんベスト更新中！</span>`
-        : `<span>これまでの自己ベスト：<strong>${allTime.best}回</strong></span>`;
+        ? `<span class="mini-chip record">🏆 全期間ベスト！</span>`
+        : `<span>全期間ベスト：<strong>${allTime.best}回</strong></span>`;
     } else {
-      bestFoot.textContent = 'リフティング回数をきろくしてみよう！';
+      bestFoot.textContent = '回数をきろくしてみよう！';
     }
 
-    // Calendar Grid
+    // Calendar Grid (clean, zero clipping on 390px phones!)
     const calGrid = document.getElementById('calendar-grid');
     const frag = document.createDocumentFragment();
     for (let i = 0; i < firstDow; i++) {
@@ -1038,6 +898,7 @@
       frag.appendChild(sp);
     }
 
+    const isNarrow = window.innerWidth <= 540;
     for (let d = 1; d <= daysInMonth; d++) {
       const dKey = formatDateKey(viewYear, viewMonth, d);
       const dow = (firstDow + d - 1) % 7;
@@ -1053,7 +914,6 @@
       if (isToday) btn.classList.add('is-today');
       if (rec && st.isComplete) btn.classList.add(rec.course === '60' ? 'done-60' : 'done-30');
       else if ((rec && st.hasActivity) || dayVideos.length > 0) btn.classList.add('done-partial');
-      if (isBreaker) btn.classList.add('is-record');
 
       const icons = [];
       if (isToday) icons.push(`<span class="today-pill">きょう</span>`);
@@ -1065,18 +925,16 @@
       if ((rec && st.hasActivity) || dayVideos.length > 0) {
         if (rec && st.doneCount > 0) {
           const cDef = getCourseDef(rec.course);
-          const cLabel = cDef.shortLabel || cDef.name;
-          if (st.isComplete) {
-            badgesHtml += `<span class="course-pill ${rec.course === '60' ? 'c60' : 'c30'}">${escapeHtml(cLabel)} ✓</span>`;
-          } else {
-            badgesHtml += `<span class="course-pill partial">${escapeHtml(cLabel)} ${st.doneCount}/${st.totalCount}</span>`;
-          }
+          const fullLbl = isNarrow ? `${cDef.compactLabel || cDef.shortLabel}✓` : `${cDef.shortLabel} ✓`;
+          const partLbl = isNarrow ? `${st.doneCount}/${st.totalCount}` : `${cDef.shortLabel} ${st.doneCount}/${st.totalCount}`;
+          if (st.isComplete) badgesHtml += `<span class="course-pill ${rec.course === '60' ? 'c60' : 'c30'}">${escapeHtml(fullLbl)}</span>`;
+          else badgesHtml += `<span class="course-pill partial">${escapeHtml(partLbl)}</span>`;
         }
         if (rec && typeof rec.lifting === 'number' && rec.lifting > 0) {
           badgesHtml += `<span class="lifting-pill tabular ${isBreaker ? 'best' : ''}"><span class="ball-ico">⚽ </span>${rec.lifting}回</span>`;
         }
         if (dayVideos.length > 0) {
-          badgesHtml += `<span class="video-day-pill tabular">🎬 ${dayVideos.length}本</span>`;
+          badgesHtml += `<span class="video-day-pill tabular">🎬${dayVideos.length}</span>`;
         }
       } else {
         badgesHtml = `<div class="empty-hint">＋きろく</div>`;
@@ -1095,17 +953,18 @@
     calGrid.innerHTML = '';
     calGrid.appendChild(frag);
 
-    // Chart Points (Month or All-time)
+    // Chart points
     let chartPoints = monthChartPoints;
     if (chartScope === 'all') {
       chartPoints = Object.keys(appState.records).sort()
         .filter((k) => typeof appState.records[k].lifting === 'number' && appState.records[k].lifting > 0)
         .map((k) => {
           const [, m, d] = k.split('-').map(Number);
-          return { label: `${m}/${d}`, compact: `${m}/${d}`, key: k, val: appState.records[k].lifting, isRecord: breakers.has(k) };
+          return { label: `${m}/${d}`, key: k, val: appState.records[k].lifting, isRecord: breakers.has(k) };
         });
     }
 
+    document.getElementById('btn-chart-month').textContent = `${viewMonth + 1}月`;
     document.getElementById('btn-chart-month').classList.toggle('active', chartScope === 'month');
     document.getElementById('btn-chart-all').classList.toggle('active', chartScope === 'all');
 
@@ -1116,7 +975,7 @@
     if (activeTab === 'videos') renderVideoLibrary();
   }
 
-  // ==================== UPGRADED KID-READABLE LIFTING CHART ====================
+  // ==================== CRISP, ZERO-COLLISION LIFTING CHART ====================
   function renderLiftingChart(points, goalNum) {
     const area = document.getElementById('lifting-chart-area');
     const legend = document.getElementById('chart-legend-mini');
@@ -1129,16 +988,17 @@
 
     const avg = points.reduce((s, p) => s + p.val, 0) / points.length;
     const isMobile = window.innerWidth <= 540;
-    const containerW = Math.max(300, Math.min(580, area.clientWidth || (isMobile ? window.innerWidth - 40 : 480)));
+    const containerW = Math.max(290, area.clientWidth || (isMobile ? window.innerWidth - 44 : 500));
     const maxVal = Math.max(goalNum || 0, ...points.map((p) => p.val), 10);
-    const yMax = Math.ceil((maxVal * 1.18) / 5) * 5;
-    const chartH = isMobile ? 195 : 210;
-    const padTop = 28, padBottom = 32, padLeft = 32, padRight = 14;
+    const yMax = Math.ceil((maxVal * 1.2) / 5) * 5;
+    const chartH = isMobile ? 204 : 218;
+    const padTop = 34, padBottom = 34, padLeft = 34, padRight = 20;
     const plotH = chartH - padTop - padBottom;
 
-    const minSlot = isMobile ? 30 : 36;
+    // Generous slot width so date labels (like 11/26, 12/21) NEVER collide!
+    const minSlot = chartScope === 'all' ? (isMobile ? 48 : 52) : (isMobile ? 38 : 42);
     const neededW = padLeft + padRight + points.length * minSlot;
-    const needsScroll = neededW > containerW;
+    const needsScroll = neededW > containerW + 4;
     const svgW = needsScroll ? neededW : containerW;
     const plotW = svgW - padLeft - padRight;
     const slotW = plotW / Math.max(points.length, 1);
@@ -1147,7 +1007,6 @@
     const bgParts = [];
     const barParts = [];
 
-    // Grid lines
     [0, 0.5, 1].forEach((r) => {
       const val = Math.round(yMax * r);
       const y = yFor(val);
@@ -1155,19 +1014,18 @@
       bgParts.push(`<text x="${padLeft - 6}" y="${y + 4}" text-anchor="end" font-size="11.5" font-weight="800" fill="#5d7b65">${val}</text>`);
     });
 
-    // Average line
     const ay = yFor(avg);
     bgParts.push(`<line x1="${padLeft}" y1="${ay}" x2="${svgW - padRight}" y2="${ay}" stroke="#16a34a" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.65" />`);
 
-    // Goal line
+    // Anchor goal pill near LEFT so it is ALWAYS visible without scrolling and NEVER clipped!
     if (goalNum && goalNum > 0 && goalNum <= yMax) {
       const gy = yFor(goalNum);
       bgParts.push(`<line x1="${padLeft}" y1="${gy}" x2="${svgW - padRight}" y2="${gy}" stroke="#eab308" stroke-width="2.2" stroke-dasharray="5 4" />`);
-      bgParts.push(`<rect x="${svgW - padRight - 66}" y="${Math.max(2, gy - 19)}" width="66" height="18" rx="9" fill="#fef08a" stroke="#eab308" stroke-width="1" />`);
-      bgParts.push(`<text x="${svgW - padRight - 33}" y="${Math.max(14, gy - 6)}" text-anchor="middle" font-size="11" font-weight="900" fill="#854d0e">目標${goalNum}回</text>`);
+      bgParts.push(`<rect x="${padLeft + 6}" y="${Math.max(4, gy - 21)}" width="70" height="19" rx="9.5" fill="#fef08a" stroke="#eab308" stroke-width="1.2" />`);
+      bgParts.push(`<text x="${padLeft + 41}" y="${Math.max(17, gy - 8)}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#854d0e">目標${goalNum}回</text>`);
     }
 
-    const barW = Math.max(13, Math.min(26, slotW * 0.56));
+    const barW = Math.max(15, Math.min(26, slotW * 0.54));
     const lineCoords = [];
 
     points.forEach((pt, idx) => {
@@ -1182,7 +1040,7 @@
       barParts.push(`
         <g style="cursor:pointer" data-chart-date="${pt.key}">
           <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(7, barW / 2)}" fill="${fill}" opacity="0.88" />
-          <text x="${cx.toFixed(1)}" y="${(y - 7).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="900" fill="${pt.isRecord ? '#92400e' : '#114223'}">${pt.isRecord ? '👑' : ''}${pt.val}</text>
+          <text x="${cx.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="900" fill="${pt.isRecord ? '#92400e' : '#114223'}">${pt.isRecord ? '👑' : ''}${pt.val}</text>
           <text x="${cx.toFixed(1)}" y="${chartH - 10}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#3e5e46">${pt.label}</text>
           <circle cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#ffffff" stroke="${stroke}" stroke-width="2" />
         </g>
@@ -1209,7 +1067,7 @@
 
     legend.innerHTML = `
       <span>平均：<strong>${avg.toFixed(1)}回</strong></span>
-      <span>👑 黄色＝自己ベスト更新</span>
+      <span>👑 黄色＝自己ベスト</span>
       <span>棒をタップで編集</span>
     `;
   }
@@ -1225,7 +1083,7 @@
         </div>
       `;
       const b = document.getElementById('btn-empty-write-memo');
-      if (b) b.addEventListener('click', () => openDayModal(getTodayParts().key));
+      if (b) b.addEventListener('click', () => openDayModal(getTodayParts().key, null, { focusMemo: true }));
       return;
     }
 
@@ -1245,14 +1103,14 @@
         <p class="memo-text"></p>
       `;
       btn.querySelector('.memo-text').textContent = m.memo;
-      btn.addEventListener('click', () => openDayModal(m.key));
+      btn.addEventListener('click', () => openDayModal(m.key, null, { focusMemo: true }));
       list.appendChild(btn);
     });
     area.innerHTML = '';
     area.appendChild(list);
   }
 
-  // ==================== RENDER BADGES VIEW (TAB 4) ====================
+  // ==================== RENDER BADGES VIEW ====================
   function renderBadgesView() {
     const badges = computeBadgesList();
     const got = badges.filter((b) => b.unlocked).length;
@@ -1272,14 +1130,14 @@
     const recs60 = Object.keys(appState.records).map((k) => appState.records[k]).filter((r) => r.course === '60');
     document.getElementById('rate-total-label').textContent = `全 ${recs60.length}回のきろく`;
     document.getElementById('menu-rate-bars').innerHTML = recs60.length
-      ? c60.items.map((it) => {
+      ? c60.items.map((it, idx) => {
           const cnt = recs60.filter((r) => Boolean(r.checks && r.checks[it.id])).length;
           const pct = Math.round((cnt / recs60.length) * 100);
           return `
             <div>
               <div class="rate-row-head">
-                <span>${escapeHtml(it.doneTag || it.name)}（${escapeHtml(it.name)}）</span>
-                <span class="tabular">${pct}%（${cnt}/${recs60.length}）</span>
+                <span>${CIRCLE_NUMS[idx] || `${idx + 1}.`} ${escapeHtml(it.name)}</span>
+                <span class="tabular nowrap">${pct}%（${cnt}/${recs60.length}）</span>
               </div>
               <div class="rate-track"><div class="rate-fill" style="width:${pct}%"></div></div>
             </div>
@@ -1288,11 +1146,11 @@
       : `<p class="lib-sub">60分コースの記録がたまると表示されます。</p>`;
   }
 
-  // ==================== VIDEO LIBRARY VIEW (TAB 3) ====================
+  // ==================== VIDEO LIBRARY VIEW ====================
   function getFilteredVideos() {
     const monthPrefix = formatMonthKey(viewYear, viewMonth);
     return videoIndex.filter((v) => {
-      if (libMenuFilter !== 'すべて' && v.menuName !== libMenuFilter) return false;
+      if (libMenuFilter !== 'すべて' && !v.menuName.startsWith(libMenuFilter)) return false;
       if (libShareFilter === 'unshared' && v.shared) return false;
       if (libShareFilter === 'shared' && !v.shared) return false;
       if (libPeriodFilter === 'month' && !v.dateKey.startsWith(monthPrefix)) return false;
@@ -1325,7 +1183,7 @@
       gridWrap.innerHTML = `
         <div class="empty-state-box">
           🎬 ${videoIndex.length === 0
-            ? 'まだ練習どうががありません。<br/>「きょうの練習を記録する」から各メニューの「📹 カメラで撮る」で追加してね！'
+            ? 'まだ練習どうががありません。<br/>「きょうの練習を記録」から各メニューの「📹 カメラ」や「🎬 動画アップ」で追加してね！'
             : 'この条件に合うどうががありません。絞り込みを「すべて」にしてみてね！'}
         </div>
       `;
@@ -1369,7 +1227,7 @@
       card.querySelector('[data-act="toggle"]').addEventListener('click', async () => {
         await updateVideoMeta(v.id, { shared: !v.shared });
         renderAll();
-        showToast(!v.shared ? '✅ トレーナー共有済みにしたよ！' : '未共有にもどしました', false);
+        showToast(!v.shared ? '✅ 共有済みにしたよ！' : '未共有にもどしました', false);
       });
       grid.appendChild(card);
     });
@@ -1419,7 +1277,7 @@
     playerDeletePending = false;
     const delBtn = document.getElementById('btn-player-delete');
     delBtn.classList.remove('confirming');
-    delBtn.textContent = 'この動画を消す';
+    delBtn.textContent = '消す';
 
     activePlayerObjectUrl = URL.createObjectURL(full.blob);
     const vEl = document.getElementById('player-video-el');
@@ -1433,8 +1291,10 @@
     document.getElementById('player-note-saved').textContent = '';
     updatePlayerSharedBtn(Boolean(full.shared));
 
+    document.getElementById('player-modal-body').scrollTop = 0;
     document.getElementById('player-modal').classList.add('open');
     document.body.style.overflow = 'hidden';
+    pushAppHistory('modal:player');
   }
 
   function cleanupPlayer() {
@@ -1443,26 +1303,23 @@
     if (activePlayerObjectUrl) { URL.revokeObjectURL(activePlayerObjectUrl); activePlayerObjectUrl = null; }
   }
 
-  function closeVideoPlayer() {
+  function closeVideoPlayer(fromPopstate) {
     cleanupPlayer();
     activePlayerVideoId = null;
     document.getElementById('player-modal').classList.remove('open');
     restoreBodyScrollIfNoModal();
+    if (!fromPopstate && navDepth > 0) { navDepth--; }
   }
 
   function updatePlayerSharedBtn(shared) {
     const b = document.getElementById('btn-player-shared-toggle');
     b.classList.toggle('shared', shared);
-    b.textContent = shared ? '✅ トレーナー共有済み' : '⬜ 未共有（共有済みにする）';
+    b.textContent = shared ? '✅ 共有済み' : '⬜ 未共有';
   }
 
   function buildShareTextForVideo(v) {
     const dayRec = appState.records[v.dateKey];
-    const lines = [
-      '【あおいくん サッカー自主練動画】',
-      `日付：${formatDateJP(v.dateKey)}`,
-      `メニュー：${v.menuName} / ${getCourseDef(v.course).name}`
-    ];
+    const lines = ['【あおいくん サッカー自主練動画】', `日付：${formatDateJP(v.dateKey)}`, `メニュー：${v.menuName} / ${getCourseDef(v.course).name}`];
     if (dayRec && dayRec.lifting > 0) lines.push(`この日のリフティング最高：${dayRec.lifting}回`);
     if (v.caption) lines.push(`コメント：${v.caption}`);
     else if (dayRec && dayRec.memo) lines.push(`メモ：${dayRec.memo}`);
@@ -1474,22 +1331,18 @@
     if (!full || !full.blob) return;
     const url = URL.createObjectURL(full.blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = buildFriendlyFilename(full);
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    a.href = url; a.download = buildFriendlyFilename(full);
+    document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    showToast(`⬇ 動画を保存したよ！`, false);
+    showToast('⬇ 動画を保存したよ！', false);
   }
 
   async function shareVideoById(videoId) {
     const full = await getVideoFull(videoId);
     if (!full || !full.blob) return;
     const text = buildShareTextForVideo(full);
-    const fname = buildFriendlyFilename(full);
     try {
-      const f = new File([full.blob], fname, { type: full.mimeType || 'video/mp4' });
+      const f = new File([full.blob], buildFriendlyFilename(full), { type: full.mimeType || 'video/mp4' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) {
         await navigator.share({ title: `あおいくん自主練：${full.menuName}`, text, files: [f] });
         await updateVideoMeta(videoId, { shared: true });
@@ -1498,27 +1351,24 @@
         showToast('✅ トレーナーへ共有完了！', false);
         return;
       }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
+    } catch (err) { if (err && err.name === 'AbortError') return; }
     await downloadVideoById(videoId);
     await copyText(text);
-    showToast('📤 動画を保存＆紹介文をコピーしたよ！LINE等に貼って送れます', false);
+    showToast('📤 動画を保存＆紹介文をコピーしたよ！', false);
   }
 
-  // ==================== DAY MODAL LOGIC ====================
+  // ==================== DAY MODAL ====================
   function restoreBodyScrollIfNoModal() {
-    const anyOpen = ['day-modal', 'player-modal', 'goal-modal', 'settings-modal']
-      .some((id) => document.getElementById(id).classList.contains('open'));
+    const anyOpen = ['day-modal', 'player-modal', 'goal-modal', 'settings-modal'].some((id) => document.getElementById(id).classList.contains('open'));
     if (!anyOpen) document.body.style.overflow = '';
   }
 
-  function openDayModal(dateKey, forcedCourse) {
+  function openDayModal(dateKey, forcedCourse, opts = {}) {
     activeDateKey = dateKey;
     deleteConfirmPending = false;
     const delBtn = document.getElementById('btn-delete-day');
     delBtn.classList.remove('confirming');
-    delBtn.textContent = '記録を消す';
+    delBtn.textContent = '消す';
 
     document.getElementById('modal-date-title').textContent = `${formatShortDateJP(dateKey)}の自主練`;
     const existing = appState.records[dateKey];
@@ -1529,9 +1379,7 @@
 
     draftChecksByCourse = {};
     Object.keys(appState.courses).forEach((cid) => { draftChecksByCourse[cid] = {}; });
-    if (existing && existing.checks) {
-      draftChecksByCourse[draftCourse] = Object.assign({}, existing.checks);
-    }
+    if (existing && existing.checks) draftChecksByCourse[draftCourse] = Object.assign({}, existing.checks);
 
     document.getElementById('input-lifting').value = existing && typeof existing.lifting === 'number' && existing.lifting > 0 ? String(existing.lifting) : '';
     document.getElementById('input-memo').value = existing && existing.memo ? existing.memo : '';
@@ -1542,21 +1390,36 @@
     const st = getRecordStats(existing);
     document.getElementById('modal-date-status').textContent = !existing
       ? 'できたメニューにチェック！タイマーや動画もそのまま使えるよ'
-      : st.isComplete ? '⭐ メニューぜんぶクリア済み！ナイス練習！' : `いま ${st.doneCount}/${st.totalCount} メニューきろく済み`;
+      : st.isComplete ? '⭐ ぜんぶクリア済み！ナイス練習！' : `いま ${st.doneCount}/${st.totalCount} メニューきろく済み`;
 
     renderModalCourseSwitcher();
     renderChecklist();
     renderStampSelections();
     updateLiftingFeedback();
 
-    document.getElementById('day-modal').classList.add('open');
+    const modalEl = document.getElementById('day-modal');
+    const bodyEl = document.getElementById('day-modal-body');
+    modalEl.classList.add('open');
     document.body.style.overflow = 'hidden';
+    pushAppHistory(`modal:day:${dateKey}`);
+
+    // Always reset scrollTop to 0 unless user clicked "write memo"
+    if (opts.focusMemo) {
+      setTimeout(() => {
+        const anchor = document.getElementById('memo-section-anchor');
+        if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('input-memo').focus();
+      }, 60);
+    } else {
+      bodyEl.scrollTop = 0;
+    }
   }
 
-  function closeDayModal() {
+  function closeDayModal(fromPopstate) {
     document.getElementById('day-modal').classList.remove('open');
     activeDateKey = null;
     restoreBodyScrollIfNoModal();
+    if (!fromPopstate && navDepth > 0) { navDepth--; }
   }
 
   function renderModalCourseSwitcher() {
@@ -1573,7 +1436,7 @@
       return `
         <button class="course-btn ${actCls}" type="button" data-pick-course="${escapeHtml(cid)}">
           <span class="course-btn-title">${emoji} ${escapeHtml(c.name)}</span>
-          <span class="course-btn-sub">${escapeHtml(c.subtitle || `約${mins}分`)}（${c.items.length}メニュー）</span>
+          <span class="course-btn-sub">${escapeHtml(c.subtitle || `約${mins}分`)}（${c.items.length}項目）</span>
         </button>
       `;
     }).join('');
@@ -1606,10 +1469,10 @@
     const pct = total ? Math.round((done / total) * 100) : 0;
 
     const badge = document.getElementById('checklist-count-badge');
-    badge.textContent = done === total ? `🎉 ${done} / ${total} パーフェクト！` : `${done} / ${total} できた`;
+    badge.textContent = done === total ? `🎉 ${done}/${total} ぜんぶ完了！` : `${done}/${total} できた`;
     badge.className = 'mini-chip ' + (done === total ? 'record' : draftCourse === '60' ? 'c60' : 'c30');
     document.getElementById('checklist-progress-fill').style.width = `${pct}%`;
-    document.getElementById('btn-toggle-all').textContent = done === total ? 'チェックをはずす' : 'ぜんぶチェック';
+    document.getElementById('btn-toggle-all').textContent = done === total ? 'ぜんぶはずす' : 'ぜんぶチェック';
 
     const container = document.getElementById('checklist-container');
     const frag = document.createDocumentFragment();
@@ -1628,7 +1491,7 @@
       mainDiv.setAttribute('aria-checked', String(isChecked));
       mainDiv.innerHTML = `
         <div class="menu-checkbox" aria-hidden="true">
-          ${isChecked ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+          ${isChecked ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
         </div>
         <div class="menu-content">
           <div class="menu-title-row">
@@ -1640,43 +1503,28 @@
           ${item.tips && item.tips.length ? `<ul class="menu-tips">${item.tips.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
         </div>
       `;
-      mainDiv.addEventListener('click', () => {
-        checks[item.id] = !checks[item.id];
-        renderChecklist();
-      });
+      mainDiv.addEventListener('click', () => { checks[item.id] = !checks[item.id]; renderChecklist(); });
       card.appendChild(mainDiv);
 
       const bar = document.createElement('div');
       bar.className = 'menu-video-bar';
       bar.innerHTML = `
-        <div class="menu-video-controls">
-          <div class="menu-video-btns">
-            <button type="button" class="menu-v-btn timer ${isTiming ? 'active' : ''}" data-act="timer">⏱ ${isTiming ? '計測中' : `${item.minutes}分タイマー`}</button>
-            <button type="button" class="menu-v-btn camera" data-act="cam">📹 カメラ</button>
-            <button type="button" class="menu-v-btn" data-act="pick">🎬 動画アップ</button>
-          </div>
+        <div class="menu-video-btns">
+          <button type="button" class="menu-v-btn timer ${isTiming ? 'active' : ''}" data-act="timer">⏱ ${isTiming ? '計測中' : `${item.minutes}分タイマー`}</button>
+          <button type="button" class="menu-v-btn camera" data-act="cam">📹 カメラ</button>
+          <button type="button" class="menu-v-btn" data-act="pick">🎬 動画アップ</button>
         </div>
       `;
-      bar.querySelector('[data-act="timer"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        startMenuTimer(draftCourse, item.id, item.name, item.minutes);
-      });
-      bar.querySelector('[data-act="cam"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, true);
-      });
-      bar.querySelector('[data-act="pick"]').addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, false);
-      });
+      bar.querySelector('[data-act="timer"]').addEventListener('click', (e) => { e.stopPropagation(); startMenuTimer(draftCourse, item.id, item.name, item.minutes); });
+      bar.querySelector('[data-act="cam"]').addEventListener('click', (e) => { e.stopPropagation(); triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, true); });
+      bar.querySelector('[data-act="pick"]').addEventListener('click', (e) => { e.stopPropagation(); triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, false); });
 
       if (menuVideos.length) {
         const chips = document.createElement('div');
         chips.className = 'menu-video-chips';
         menuVideos.forEach((v, idx) => {
           const ch = document.createElement('button');
-          ch.type = 'button';
-          ch.className = 'menu-video-chip';
+          ch.type = 'button'; ch.className = 'menu-video-chip';
           ch.innerHTML = `
             <div class="chip-thumb">${v.thumbnail ? `<img src="${v.thumbnail}" alt="" />` : '▶'}</div>
             <div class="chip-info">
@@ -1705,17 +1553,17 @@
     const fb = document.getElementById('lifting-live-feedback');
 
     if (!val || val <= 0 || Number.isNaN(val)) {
-      fb.textContent = otherBest > 0 ? `いまの自己ベスト：${otherBest}回（きょうの最高回数を入れよう！）` : 'きょうの最高回数を入力しよう！（未入力でもOK）';
+      fb.textContent = otherBest > 0 ? `いまの自己ベスト：${otherBest}回` : 'きょうの最高回数を入れよう！（未入力でもOK）';
       return;
     }
     if (val > otherBest && otherBest > 0) {
       fb.innerHTML = `<span class="record-badge-live">🏆 自己ベスト更新！(+${val - otherBest}回)</span>`;
     } else if (goalNum && val >= goalNum) {
-      fb.innerHTML = `<span class="mini-chip clear">🎯 今月の目標（${goalNum}回）クリア！</span>`;
+      fb.innerHTML = `<span class="mini-chip clear">🎯 目標（${goalNum}回）クリア！</span>`;
     } else if (otherBest > 0) {
-      fb.textContent = `自己ベスト（${otherBest}回）まであと ${Math.max(1, otherBest - val + 1)}回！ナイスチャレンジ！`;
+      fb.textContent = `自己ベスト（${otherBest}回）まであと ${Math.max(1, otherBest - val + 1)}回！`;
     } else {
-      fb.innerHTML = `<span class="record-badge-live">🎉 はじめての記録！${val}回！</span>`;
+      fb.innerHTML = `<span class="record-badge-live">🎉 はじめての記録 ${val}回！</span>`;
     }
   }
 
@@ -1766,7 +1614,36 @@
     }
   }
 
-  // ==================== SETTINGS, JSON SYNC & COURSE EDITOR ====================
+  // ==================== GOAL & SETTINGS MODALS ====================
+  function openGoalModal() {
+    document.getElementById('goal-modal-sub').textContent = `${viewYear}年${viewMonth + 1}月の目標リフティング回数をきめよう！`;
+    document.getElementById('input-goal-text').value = getCurrentMonthGoal();
+    document.getElementById('goal-modal-body').scrollTop = 0;
+    document.getElementById('goal-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    pushAppHistory('modal:goal');
+  }
+
+  function closeGoal(fromPopstate) {
+    document.getElementById('goal-modal').classList.remove('open');
+    restoreBodyScrollIfNoModal();
+    if (!fromPopstate && navDepth > 0) { navDepth--; }
+  }
+
+  function openSettings() {
+    renderSettingsModal();
+    document.getElementById('settings-modal-body').scrollTop = 0;
+    document.getElementById('settings-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    pushAppHistory('modal:settings');
+  }
+
+  function closeSettings(fromPopstate) {
+    document.getElementById('settings-modal').classList.remove('open');
+    restoreBodyScrollIfNoModal();
+    if (!fromPopstate && navDepth > 0) { navDepth--; }
+  }
+
   function buildExportJson() {
     const goals = {};
     Object.keys(appState.goals).sort().forEach((k) => { goals[k] = appState.goals[k]; });
@@ -1774,9 +1651,8 @@
     Object.keys(appState.records).sort().forEach((k) => {
       const r = appState.records[k];
       const done = checksToDoneArray(r.course, r.checks, appState.courses);
-      if (jsonExportMode === 'simple') {
-        records[k] = { course: r.course, lifting: r.lifting, done };
-      } else {
+      if (jsonExportMode === 'simple') records[k] = { course: r.course, lifting: r.lifting, done };
+      else {
         const obj = { course: r.course, lifting: r.lifting, done };
         if (r.memo) obj.memo = r.memo;
         if (r.condition) obj.condition = r.condition;
@@ -1804,13 +1680,8 @@
     ];
 
     const byMonth = {};
-    dates.forEach((d) => {
-      const mk = d.slice(0, 7);
-      if (!byMonth[mk]) byMonth[mk] = [];
-      byMonth[mk].push(d);
-    });
+    dates.forEach((d) => { const mk = d.slice(0, 7); if (!byMonth[mk]) byMonth[mk] = []; byMonth[mk].push(d); });
 
-    const circles = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'];
     Object.keys(byMonth).sort().forEach((mk) => {
       const mDates = byMonth[mk];
       const [y, m] = mk.split('-').map(Number);
@@ -1824,7 +1695,7 @@
         const [yy, mm, dd] = d.split('-').map(Number);
         const dow = WEEKDAYS_JP[new Date(yy, mm - 1, dd).getDay()];
         const liftStr = typeof r.lifting === 'number' && r.lifting > 0 ? `リフ${r.lifting}回` : 'リフ未記入';
-        const doneCircles = cDef.items.map((it, idx) => (r.checks && r.checks[it.id] ? (circles[idx] || it.doneTag) : null)).filter(Boolean).join('');
+        const doneCircles = cDef.items.map((it, idx) => (r.checks && r.checks[it.id] ? (CIRCLE_NUMS[idx] || it.doneTag) : null)).filter(Boolean).join('');
         const missed = cDef.items.filter((it) => !(r.checks && r.checks[it.id])).map((it) => it.doneTag || it.name);
         const doneCnt = cDef.items.length - missed.length;
         const suffix = missed.length === 0 ? `${doneCnt}/${cDef.items.length} 完了` : `${doneCnt}/${cDef.items.length}・未：${missed.join('、')}`;
@@ -1837,9 +1708,7 @@
 
   function renderSettingsModal() {
     document.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.subtab === settingsSubtab));
-    ['json', 'courses', 'sound'].forEach((s) => {
-      document.getElementById(`subpanel-${s}`).classList.toggle('hidden', s !== settingsSubtab);
-    });
+    ['json', 'courses', 'sound'].forEach((s) => document.getElementById(`subpanel-${s}`).classList.toggle('hidden', s !== settingsSubtab));
 
     if (settingsSubtab === 'json') {
       document.getElementById('btn-json-mode-simple').classList.toggle('active', jsonExportMode === 'simple');
@@ -1859,8 +1728,7 @@
     const ids = Object.keys(appState.courses);
     if (!appState.courses[editingCourseId]) editingCourseId = ids[0];
 
-    const tabsEl = document.getElementById('course-ed-tabs');
-    tabsEl.innerHTML = ids.map((id) => `
+    document.getElementById('course-ed-tabs').innerHTML = ids.map((id) => `
       <button type="button" class="filter-pill ${id === editingCourseId ? 'active' : ''}" data-ed-tab="${escapeHtml(id)}">
         ${escapeHtml(appState.courses[id].name)}
       </button>
@@ -1868,8 +1736,7 @@
 
     const c = appState.courses[editingCourseId];
     const isCore = c.id === '60' || c.id === '30';
-    const body = document.getElementById('course-ed-body');
-    body.innerHTML = `
+    document.getElementById('course-ed-body').innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div>
           <label class="lib-sub" style="display:block;margin-bottom:4px;">コース名</label>
@@ -1888,14 +1755,14 @@
         ${c.items.map((it, idx) => `
           <div class="course-ed-row" data-idx="${idx}">
             <input type="text" class="text-input ed-name" style="padding:8px 10px;font-size:14px;" value="${escapeHtml(it.name)}" />
-            <input type="number" min="1" max="180" class="text-input ed-min tabular" style="padding:8px 8px;font-size:14px;text-align:center;" value="${it.minutes}" />
+            <input type="number" min="1" max="180" class="text-input ed-min tabular" style="padding:8px 6px;font-size:14px;text-align:center;" value="${it.minutes}" />
             <button type="button" class="delete-btn ed-rm" data-rm="${idx}" style="padding:8px 10px;font-size:12px;">削除</button>
           </div>
         `).join('')}
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;">
-        <button id="btn-ed-save-course" type="button" class="outline-btn">✓ このコースを保存</button>
-        ${!isCore ? `<button id="btn-ed-delete-course" type="button" class="delete-btn" style="padding:8px 12px;">このコースを削除</button>` : '<span class="lib-sub">基本コース（時間や名前は編集OK）</span>'}
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;">
+        <button id="btn-ed-save-course" type="button" class="outline-btn">✓ コースを保存</button>
+        ${!isCore ? `<button id="btn-ed-delete-course" type="button" class="delete-btn" style="padding:8px 12px;">削除</button>` : '<span class="lib-sub">標準コース（編集可）</span>'}
       </div>
     `;
   }
@@ -1906,7 +1773,6 @@
     let parsed;
     try { parsed = JSON.parse(rawText); }
     catch (e) { errEl.textContent = `JSONエラー: ${e.message}`; errEl.classList.remove('hidden'); return; }
-
     if (!parsed || typeof parsed !== 'object' || (!parsed.records && !parsed.goals)) {
       errEl.textContent = '「goals」または「records」を含むJSONを指定してください。';
       errEl.classList.remove('hidden');
@@ -1918,7 +1784,6 @@
     if (parsed.goals && typeof parsed.goals === 'object') {
       Object.keys(parsed.goals).forEach((k) => { if (/^\d{4}-\d{2}$/.test(k)) nextGoals[k] = String(parsed.goals[k]); });
     }
-
     const nextRecords = mode === 'replace' ? {} : Object.assign({}, appState.records);
     let count = 0;
     if (parsed.records && typeof parsed.records === 'object') {
@@ -1932,23 +1797,16 @@
     appState.courses = nextCourses;
     appState.goals = nextGoals;
     appState.records = nextRecords;
-    if (parsed.settings && typeof parsed.settings === 'object') {
-      appState.settings = Object.assign({}, appState.settings, parsed.settings);
-    }
+    if (parsed.settings && typeof parsed.settings === 'object') appState.settings = Object.assign({}, appState.settings, parsed.settings);
     saveState(appState);
     renderMenuGuide();
     renderAll();
     renderSettingsModal();
-    showToast(mode === 'replace' ? `JSONを上書き読み込みしました（${count}日分）` : `JSONをマージしました（${count}日分）`, false);
+    showToast(mode === 'replace' ? `JSONを上書き読込しました（${count}日分）` : `JSONをマージしました（${count}日分）`, false);
   }
 
   async function copyText(text) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch (_) {}
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (_) {}
     try {
       const ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -1958,10 +1816,12 @@
   }
 
   // ==================== EVENT BINDINGS ====================
-  document.getElementById('tab-calendar').addEventListener('click', () => switchTab('calendar'));
-  document.getElementById('tab-menu').addEventListener('click', () => switchTab('menu'));
-  document.getElementById('tab-videos').addEventListener('click', () => switchTab('videos'));
-  document.getElementById('tab-badges').addEventListener('click', () => switchTab('badges'));
+  document.querySelectorAll('[data-tab-target]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab-target')));
+  });
+  document.querySelectorAll('[data-back-cal]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab('calendar'));
+  });
 
   document.getElementById('btn-chart-month').addEventListener('click', () => { chartScope = 'month'; renderAll(); });
   document.getElementById('btn-chart-all').addEventListener('click', () => { chartScope = 'all'; renderAll(); });
@@ -1977,24 +1837,19 @@
     openDayModal(t.key);
   });
 
-  // Timer float controls
   document.getElementById('btn-timer-plus1').addEventListener('click', extendTimerPlus1);
   document.getElementById('btn-timer-pause').addEventListener('click', toggleTimerPause);
   document.getElementById('btn-timer-finish').addEventListener('click', finishTimer);
   document.getElementById('btn-timer-stop').addEventListener('click', stopTimer);
 
   // Day modal controls
-  document.getElementById('btn-close-day-modal').addEventListener('click', closeDayModal);
+  document.getElementById('btn-close-day-modal').addEventListener('click', () => closeDayModal());
+  document.getElementById('btn-back-day-modal').addEventListener('click', () => closeDayModal());
   document.getElementById('btn-save-day').addEventListener('click', saveCurrentDay);
   document.getElementById('btn-delete-day').addEventListener('click', () => {
     if (!activeDateKey) return;
     const btn = document.getElementById('btn-delete-day');
-    if (!deleteConfirmPending) {
-      deleteConfirmPending = true;
-      btn.classList.add('confirming');
-      btn.textContent = 'ほんとうに消す？';
-      return;
-    }
+    if (!deleteConfirmPending) { deleteConfirmPending = true; btn.classList.add('confirming'); btn.textContent = 'ほんとうに？'; return; }
     delete appState.records[activeDateKey];
     saveState(appState);
     closeDayModal();
@@ -2044,27 +1899,22 @@
   });
 
   // Goal modal
-  document.getElementById('btn-edit-goal').addEventListener('click', () => {
-    document.getElementById('goal-modal-sub').textContent = `${viewYear}年${viewMonth + 1}月の目標リフティング回数をきめよう！`;
-    document.getElementById('input-goal-text').value = getCurrentMonthGoal();
-    document.getElementById('goal-modal').classList.add('open');
-    document.body.style.overflow = 'hidden';
-  });
-  const closeGoal = () => { document.getElementById('goal-modal').classList.remove('open'); restoreBodyScrollIfNoModal(); };
-  document.getElementById('btn-close-goal-modal').addEventListener('click', closeGoal);
+  document.getElementById('btn-edit-goal').addEventListener('click', openGoalModal);
+  document.getElementById('btn-close-goal-modal').addEventListener('click', () => closeGoal());
+  document.getElementById('btn-back-goal-modal').addEventListener('click', () => closeGoal());
   document.getElementById('btn-save-goal').addEventListener('click', () => {
     const val = document.getElementById('input-goal-text').value.trim() || '29回安定';
     appState.goals[formatMonthKey(viewYear, viewMonth)] = val;
     saveState(appState);
     closeGoal();
     renderAll();
-    showToast(`🎯 今月の目標を「${val}」にしたよ！`, false);
+    showToast(`🎯 目標を「${val}」にしたよ！`, false);
   });
   document.querySelectorAll('.goal-preset').forEach((btn) => {
     btn.addEventListener('click', () => { document.getElementById('input-goal-text').value = btn.getAttribute('data-goal'); });
   });
 
-  // Video inputs & library
+  // Video library
   document.getElementById('video-file-input').addEventListener('change', (e) => { if (e.target.files[0]) handleVideoSelected(e.target.files[0]); });
   document.getElementById('video-camera-input').addEventListener('change', (e) => { if (e.target.files[0]) handleVideoSelected(e.target.files[0]); });
   document.getElementById('video-share-filter').addEventListener('change', (e) => { libShareFilter = e.target.value; renderVideoLibrary(); });
@@ -2085,8 +1935,8 @@
   });
 
   // Player modal
-  document.getElementById('btn-close-player').addEventListener('click', closeVideoPlayer);
-  document.getElementById('btn-player-done').addEventListener('click', closeVideoPlayer);
+  document.getElementById('btn-close-player').addEventListener('click', () => closeVideoPlayer());
+  document.getElementById('btn-player-done').addEventListener('click', () => closeVideoPlayer());
   document.querySelectorAll('.speed-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const rate = parseFloat(btn.dataset.speed);
@@ -2101,7 +1951,7 @@
     clearTimeout(noteSaveTimer);
     noteSaveTimer = setTimeout(async () => {
       await updateVideoMeta(vid, { caption: val.trim() });
-      document.getElementById('player-note-saved').textContent = '自動保存しました ✓';
+      document.getElementById('player-note-saved').textContent = '自動保存 ✓';
       if (activeTab === 'videos') renderVideoLibrary();
     }, 400);
   });
@@ -2125,7 +1975,7 @@
   document.getElementById('btn-player-delete').addEventListener('click', async () => {
     if (!activePlayerVideoId) return;
     const b = document.getElementById('btn-player-delete');
-    if (!playerDeletePending) { playerDeletePending = true; b.classList.add('confirming'); b.textContent = 'ほんとうに消す？'; return; }
+    if (!playerDeletePending) { playerDeletePending = true; b.classList.add('confirming'); b.textContent = 'ほんとうに？'; return; }
     const vid = activePlayerVideoId;
     closeVideoPlayer();
     await deleteVideoRecord(vid);
@@ -2133,24 +1983,13 @@
     showToast('動画を消しました', false);
   });
 
-  // Settings & Data modal
-  const openSettings = () => {
-    renderSettingsModal();
-    document.getElementById('settings-modal').classList.add('open');
-    document.body.style.overflow = 'hidden';
-  };
-  const closeSettings = () => {
-    document.getElementById('settings-modal').classList.remove('open');
-    restoreBodyScrollIfNoModal();
-  };
+  // Settings modal
   document.getElementById('btn-open-settings').addEventListener('click', openSettings);
-  document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
-  document.getElementById('btn-done-settings').addEventListener('click', closeSettings);
-
+  document.getElementById('btn-close-settings').addEventListener('click', () => closeSettings());
+  document.getElementById('btn-done-settings').addEventListener('click', () => closeSettings());
   document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => { settingsSubtab = btn.dataset.subtab; renderSettingsModal(); });
   });
-
   document.getElementById('btn-json-mode-simple').addEventListener('click', () => { jsonExportMode = 'simple'; renderSettingsModal(); });
   document.getElementById('btn-json-mode-full').addEventListener('click', () => { jsonExportMode = 'full'; renderSettingsModal(); });
   document.getElementById('btn-json-copy').addEventListener('click', async () => {
@@ -2166,32 +2005,25 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('⬇ JSONファイルを保存したよ！', false);
   });
-  document.getElementById('btn-json-pick-file').addEventListener('click', () => {
-    const inp = document.getElementById('json-file-input');
-    inp.value = ''; inp.click();
-  });
+  document.getElementById('btn-json-pick-file').addEventListener('click', () => { const inp = document.getElementById('json-file-input'); inp.value = ''; inp.click(); });
   document.getElementById('json-file-input').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       document.getElementById('settings-json-textarea').value = String(reader.result || '');
-      showToast(`📂 ${file.name} をセットしました。「マージ」または「上書き」を押してね`, false);
+      showToast(`📂 ${file.name} をセットしました`, false);
     };
     reader.readAsText(file, 'utf-8');
   });
-  document.getElementById('btn-json-import-merge').addEventListener('click', () => {
-    importJsonFromText(document.getElementById('settings-json-textarea').value, 'merge');
-  });
-  document.getElementById('btn-json-import-replace').addEventListener('click', () => {
-    importJsonFromText(document.getElementById('settings-json-textarea').value, 'replace');
-  });
+  document.getElementById('btn-json-import-merge').addEventListener('click', () => importJsonFromText(document.getElementById('settings-json-textarea').value, 'merge'));
+  document.getElementById('btn-json-import-replace').addEventListener('click', () => importJsonFromText(document.getElementById('settings-json-textarea').value, 'replace'));
   document.getElementById('btn-summary-copy').addEventListener('click', async () => {
     const ok = await copyText(buildTextSummary());
-    showToast(ok ? '📋 テキストまとめをコピーしたよ！' : 'コピーできませんでした', false);
+    showToast(ok ? '📋 まとめをコピーしたよ！' : 'コピーできませんでした', false);
   });
 
-  // Course editor delegation
+  // Course editor
   document.getElementById('course-ed-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ed-tab]');
     if (!b) return;
@@ -2201,10 +2033,7 @@
   document.getElementById('btn-add-custom-course').addEventListener('click', () => {
     const nid = `custom_${Date.now().toString().slice(-4)}`;
     appState.courses[nid] = {
-      id: nid,
-      shortLabel: '15分',
-      name: '15分ショートコース',
-      subtitle: '雨の日・すきま時間',
+      id: nid, shortLabel: '15分', compactLabel: '15', name: '15分ショート', subtitle: '雨の日・すきま時間',
       items: [
         { id: `${nid}_1`, doneTag: '①アップ', name: 'ストレッチ＆ステップ', minutes: 3, time: '3分', tips: ['かるく体をあたためよう'] },
         { id: `${nid}_2`, doneTag: '②リフティング', name: 'しゅうちゅうリフティング', minutes: 7, time: '7分', tips: ['ていねいなタッチを意識！'] },
@@ -2244,18 +2073,17 @@
     if (e.target.id === 'btn-ed-save-course') {
       const name = document.getElementById('ed-course-name').value.trim();
       const sub = document.getElementById('ed-course-sub').value.trim();
-      const rows = Array.from(document.querySelectorAll('#ed-items-list .course-ed-row'));
-      rows.forEach((row, idx) => {
+      Array.from(document.querySelectorAll('#ed-items-list .course-ed-row')).forEach((row, idx) => {
         if (!c.items[idx]) return;
         const nVal = row.querySelector('.ed-name').value.trim() || c.items[idx].name;
         const mVal = Math.max(1, Math.min(180, Math.floor(Number(row.querySelector('.ed-min').value) || 5)));
-        c.items[idx].name = nVal;
-        c.items[idx].minutes = mVal;
-        c.items[idx].time = `${mVal}分`;
+        c.items[idx].name = nVal; c.items[idx].minutes = mVal; c.items[idx].time = `${mVal}分`;
       });
       if (name) c.name = name;
       c.subtitle = sub;
-      c.shortLabel = c.id === '60' ? '60分' : c.id === '30' ? '30分' : `${getCourseTotalMin(c)}分`;
+      const tot = getCourseTotalMin(c);
+      c.shortLabel = c.id === '60' ? '60分' : c.id === '30' ? '30分' : `${tot}分`;
+      c.compactLabel = c.id === '60' ? '60' : c.id === '30' ? '30' : String(tot);
       saveState(appState);
       renderCourseEditor();
       renderMenuGuide();
@@ -2274,23 +2102,12 @@
     }
   });
 
-  // Sound settings & PWA
-  document.getElementById('select-sound-preset').addEventListener('change', (e) => {
-    appState.settings.soundPreset = e.target.value;
-    saveState(appState);
-    playTimerSound();
-  });
+  // Sound & PWA
+  document.getElementById('select-sound-preset').addEventListener('change', (e) => { appState.settings.soundPreset = e.target.value; saveState(appState); playTimerSound(); });
   document.getElementById('btn-test-sound').addEventListener('click', () => playTimerSound());
-  document.getElementById('chk-countdown-beep').addEventListener('change', (e) => {
-    appState.settings.countdownBeep = e.target.checked;
-    saveState(appState);
-  });
+  document.getElementById('chk-countdown-beep').addEventListener('change', (e) => { appState.settings.countdownBeep = e.target.checked; saveState(appState); });
 
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPwaPrompt = e;
-    document.getElementById('btn-pwa-install').classList.remove('hidden');
-  });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPwaPrompt = e; document.getElementById('btn-pwa-install').classList.remove('hidden'); });
   document.getElementById('btn-pwa-install').addEventListener('click', async () => {
     if (!deferredPwaPrompt) return;
     deferredPwaPrompt.prompt();
@@ -2299,14 +2116,12 @@
     document.getElementById('btn-pwa-install').classList.add('hidden');
   });
 
-  // Cheer tap
   document.getElementById('btn-cheer-tap').addEventListener('click', () => {
     cheerIndex = (cheerIndex + 1) % EXTRA_CHEERS.length;
     document.getElementById('cheer-dynamic-bubble').textContent = EXTRA_CHEERS[cheerIndex];
     launchConfetti('normal');
   });
 
-  // Backdrop click & Escape key
   ['day-modal', 'goal-modal', 'player-modal', 'settings-modal'].forEach((id) => {
     document.getElementById(id).addEventListener('click', (e) => {
       if (e.target.id !== id) return;
@@ -2337,6 +2152,7 @@
 
   // Boot
   (async function init() {
+    initHistoryAnchor();
     renderMenuGuide();
     await loadVideoIndex();
     renderAll();

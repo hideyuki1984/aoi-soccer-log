@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aoi-soccer-log-v2';
+const CACHE_NAME = 'aoi-soccer-log-v3';
 const ASSETS = [
   './',
   './index.html',
