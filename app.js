@@ -456,17 +456,70 @@
     }
   });
 
-  // ==================== AUDIO SYNTHESIZER ====================
+  // ==================== AUDIO SYNTHESIZER (iOS/Android Auto-Unlock & Clear Volume) ====================
   let audioCtx = null;
+  let audioMaster = null;
+  let audioUnlocked = false;
+
   function getAudioCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!audioCtx) {
+      audioCtx = new AC();
+      try {
+        const comp = audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -10;
+        comp.knee.value = 12;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.15;
+        comp.connect(audioCtx.destination);
+        audioMaster = comp;
+      } catch (_) {
+        audioMaster = audioCtx.destination;
+      }
+    }
     return audioCtx;
   }
 
-  function playToneAt(ctx, freq, startOffset, dur, type = 'sine', peakGain = 0.09) {
+  function unlockAudio() {
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return null;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (!audioUnlocked) {
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioMaster || ctx.destination);
+        src.start(0);
+        audioUnlocked = true;
+      }
+      return ctx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ['touchstart', 'pointerdown', 'click'].forEach((evt) => {
+    document.addEventListener(evt, unlockAudio, { passive: true, once: true });
+  });
+
+  function withAudioReady(fn) {
+    try {
+      const ctx = unlockAudio();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(() => fn(ctx)).catch(() => {});
+      } else {
+        fn(ctx);
+      }
+    } catch (_) {}
+  }
+
+  function playToneAt(ctx, freq, startOffset, dur, type = 'sine', peakGain = 0.42) {
     const osc = ctx.createOscillator(), g = ctx.createGain();
     const t = ctx.currentTime + startOffset;
     osc.type = type;
@@ -475,91 +528,86 @@
     g.gain.linearRampToValueAtTime(peakGain, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(g);
-    g.connect(ctx.destination);
+    g.connect(audioMaster || ctx.destination);
     osc.start(t);
-    osc.stop(t + dur + 0.02);
+    osc.stop(t + dur + 0.03);
   }
 
   function playPrepTick(secLeft) {
     if (appState.settings.soundPreset === 'silent') return;
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const freq = secLeft <= 1 ? 660 : secLeft <= 3 ? 587.33 : 523.25;
-      playToneAt(ctx, freq, 0, 0.13, 'triangle', 0.12);
-    } catch (_) {}
+    withAudioReady((ctx) => {
+      const freq = secLeft <= 1 ? 740 : secLeft <= 3 ? 622.25 : 523.25;
+      playToneAt(ctx, freq, 0, 0.16, 'triangle', 0.48);
+      playToneAt(ctx, freq * 2, 0, 0.08, 'sine', 0.16);
+    });
   }
 
   function playStartSignal() {
     if (appState.settings.soundPreset === 'silent') return;
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
+    withAudioReady((ctx) => {
       const p = appState.settings.soundPreset;
+      const dest = audioMaster || ctx.destination;
       if (p === 'whistle') {
-        // Short bright sports kickoff whistle
         const now = ctx.currentTime;
         const osc = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain(), g = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(2480, now);
-        osc.frequency.linearRampToValueAtTime(2820, now + 0.06);
-        lfo.frequency.value = 36; lfoG.gain.value = 80;
+        osc.frequency.linearRampToValueAtTime(2820, now + 0.07);
+        lfo.frequency.value = 36; lfoG.gain.value = 85;
         lfo.connect(lfoG); lfoG.connect(osc.frequency);
         g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.11, now + 0.025);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(now); lfo.start(now); osc.stop(now + 0.36); lfo.stop(now + 0.36);
+        g.gain.linearRampToValueAtTime(0.46, now + 0.025);
+        g.gain.setValueAtTime(0.42, now + 0.28);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.40);
+        osc.connect(g); g.connect(dest);
+        osc.start(now); lfo.start(now); osc.stop(now + 0.42); lfo.stop(now + 0.42);
       } else if (p === 'chime') {
-        playToneAt(ctx, 783.99, 0, 0.14, 'triangle', 0.13);
-        playToneAt(ctx, 1046.5, 0.1, 0.32, 'triangle', 0.14);
+        playToneAt(ctx, 783.99, 0, 0.18, 'triangle', 0.48);
+        playToneAt(ctx, 1046.5, 0.11, 0.36, 'triangle', 0.52);
       } else {
-        playToneAt(ctx, 1046.5, 0, 0.30, 'square', 0.07);
+        playToneAt(ctx, 1046.5, 0, 0.34, 'square', 0.28);
       }
-    } catch (_) {}
+    });
   }
 
   function playEndCountdownTick(secLeft) {
     if (appState.settings.soundPreset === 'silent') return;
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const freq = secLeft <= 1 ? 880 : secLeft <= 3 ? 740 : 620;
-      playToneAt(ctx, freq, 0, 0.11, 'sine', 0.10);
-    } catch (_) {}
+    withAudioReady((ctx) => {
+      const freq = secLeft <= 1 ? 987.77 : secLeft <= 3 ? 830.61 : 698.46;
+      playToneAt(ctx, freq, 0, 0.14, 'triangle', 0.44);
+    });
   }
 
   function playTimerSound(preset) {
     const p = preset || appState.settings.soundPreset;
     if (p === 'silent') return;
-    try {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
+    withAudioReady((ctx) => {
       const now = ctx.currentTime;
+      const dest = audioMaster || ctx.destination;
       if (p === 'whistle') {
         const osc = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain(), g = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(2550, now);
-        osc.frequency.linearRampToValueAtTime(2720, now + 0.08);
+        osc.frequency.linearRampToValueAtTime(2740, now + 0.08);
         osc.frequency.setValueAtTime(2650, now + 0.55);
         lfo.frequency.value = 38; lfoG.gain.value = 95;
         lfo.connect(lfoG); lfoG.connect(osc.frequency);
         g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.11, now + 0.04);
-        g.gain.setValueAtTime(0.10, now + 0.52);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
-        osc.connect(g); g.connect(ctx.destination);
-        osc.start(now); lfo.start(now); osc.stop(now + 0.74); lfo.stop(now + 0.74);
+        g.gain.linearRampToValueAtTime(0.48, now + 0.035);
+        g.gain.setValueAtTime(0.44, now + 0.54);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+        osc.connect(g); g.connect(dest);
+        osc.start(now); lfo.start(now); osc.stop(now + 0.78); lfo.stop(now + 0.78);
       } else if (p === 'chime') {
         [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-          playToneAt(ctx, freq, i * 0.13, 0.35, 'triangle', 0.13);
+          playToneAt(ctx, freq, i * 0.13, 0.38, 'triangle', 0.48);
         });
       } else {
         [0, 0.18, 0.36].forEach((off, i) => {
-          playToneAt(ctx, i === 2 ? 1100 : 880, off, 0.13, 'square', 0.06);
+          playToneAt(ctx, i === 2 ? 1100 : 880, off, 0.15, 'square', 0.28);
         });
       }
-    } catch (_) {}
+    });
   }
 
   let previewTimers = [];
@@ -570,7 +618,7 @@
 
   function previewPrepSequence() {
     clearPreviewTimers();
-    getAudioCtx();
+    unlockAudio();
     if (appState.settings.soundPreset === 'silent') { showToast('🔇 サイレント設定になっています', false); return; }
     const steps = appState.settings.prepCountdownSec > 0 ? Math.min(3, appState.settings.prepCountdownSec) : 0;
     if (steps === 0) {
@@ -588,7 +636,7 @@
 
   function previewEndSequence() {
     clearPreviewTimers();
-    getAudioCtx();
+    unlockAudio();
     if (appState.settings.soundPreset === 'silent') { showToast('🔇 サイレント設定になっています', false); return; }
     const steps = appState.settings.endCountdownSec > 0 ? Math.min(3, appState.settings.endCountdownSec) : 0;
     if (steps === 0) {
@@ -707,7 +755,7 @@
   }
 
   function startMenuTimer(courseId, itemId, name, minutes) {
-    getAudioCtx();
+    unlockAudio();
     if (timerState.courseId === courseId && timerState.itemId === itemId) { toggleTimerPause(); return; }
     if (timerState.intervalId) clearInterval(timerState.intervalId);
 
@@ -1890,6 +1938,8 @@
   function renderSettingsModal() {
     document.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.subtab === settingsSubtab));
     ['json', 'courses', 'sound'].forEach((s) => document.getElementById(`subpanel-${s}`).classList.toggle('hidden', s !== settingsSubtab));
+    const bodyEl = document.getElementById('settings-modal-body');
+    if (bodyEl) bodyEl.scrollTop = 0;
 
     if (settingsSubtab === 'json') {
       document.getElementById('btn-json-mode-simple').classList.toggle('active', jsonExportMode === 'simple');
