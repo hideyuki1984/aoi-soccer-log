@@ -502,12 +502,15 @@
         <button id="btn-close-settings" class="close-btn" type="button" aria-label="閉じる">✕</button>
       </div>
 
-      <div id="settings-modal-body" class="modal-body">
+      <div class="modal-subtabs-bar">
         <div class="sub-tabs" role="tablist">
           <button type="button" class="sub-tab-btn active" data-subtab="json">💾 JSON</button>
           <button type="button" class="sub-tab-btn" data-subtab="courses">📋 コース</button>
           <button type="button" class="sub-tab-btn" data-subtab="sound">🔊 音・アプリ</button>
         </div>
+      </div>
+
+      <div id="settings-modal-body" class="modal-body">
 
         <!-- Subtab 1: JSON & Text Summary -->
         <div id="subpanel-json" style="display:flex;flex-direction:column;gap:13px;">
@@ -593,6 +596,7 @@
               <button id="btn-test-prep-sound" type="button" class="outline-btn">🔊 開始カウントを試す</button>
               <button id="btn-test-sound" type="button" class="outline-btn sky">🔊 終了カウントを試す</button>
             </div>
+            <p class="lib-sub" style="margin:0;">※初期設定で音が鳴ります（iPhoneなどは消音／マナーモードをオフにして音量を上げてください）</p>
           </div>
 
           <div class="settings-box">
