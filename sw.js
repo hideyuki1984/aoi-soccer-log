@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aoi-soccer-log-v6';
+const CACHE_NAME = 'aoi-soccer-log-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -27,6 +27,8 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {

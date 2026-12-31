@@ -36,7 +36,13 @@
           </div>
           <div>
             <h1 class="hero-title">あおいくん サッカー自主練ノート</h1>
-            <p class="hero-sub">パワーをコントロールして、もっと上手くなろう！</p>
+            <div class="hero-sub-row">
+              <p class="hero-sub">パワーをコントロールして、もっと上手くなろう！</p>
+              <button id="btn-sync-status-pill" class="sync-hero-pill hidden" type="button" aria-label="クラウド同期の状態を確認">
+                <span class="sync-dot"></span>
+                <span id="sync-hero-pill-text">同期中</span>
+              </button>
+            </div>
           </div>
         </div>
         <div class="hero-actions">
@@ -501,23 +507,105 @@
       <div class="modal-header dark-pitch">
         <div>
           <h2 id="settings-modal-title" class="modal-date">⚙️ せってい・データ管理</h2>
-          <p class="modal-subtitle">JSON読み書き・コース編集・タイマー音</p>
+          <p class="modal-subtitle">クラウド同期・JSON・コース編集・タイマー音</p>
         </div>
         <button id="btn-close-settings" class="close-btn" type="button" aria-label="閉じる">✕</button>
       </div>
 
       <div class="modal-subtabs-bar">
         <div class="sub-tabs" role="tablist">
-          <button type="button" class="sub-tab-btn active" data-subtab="json">💾 JSON</button>
+          <button type="button" class="sub-tab-btn active" data-subtab="sync">☁️ 同期</button>
+          <button type="button" class="sub-tab-btn" data-subtab="json">💾 JSON</button>
           <button type="button" class="sub-tab-btn" data-subtab="courses">📋 コース</button>
-          <button type="button" class="sub-tab-btn" data-subtab="sound">🔊 音・アプリ</button>
+          <button type="button" class="sub-tab-btn" data-subtab="sound">🔊 音</button>
         </div>
       </div>
 
       <div id="settings-modal-body" class="modal-body">
 
+        <!-- Subtab 0: Firebase Realtime Cloud Sync -->
+        <div id="subpanel-sync" style="display:flex;flex-direction:column;gap:13px;">
+          <div id="sync-pairing-banner" class="sync-pairing-banner hidden">
+            <strong>📱 家族の同期リンクを読み込みました！</strong>
+            <p>下の「☁️ 接続してリアルタイム同期をONにする」を押すと、この端末にある記録を残したまま自動で合体・同期が始まります。</p>
+          </div>
+
+          <div class="settings-box">
+            <div class="sync-status-card" id="sync-status-card">
+              <div class="sync-status-top">
+                <div class="sync-status-title-row">
+                  <span id="sync-status-dot" class="sync-dot-lg off"></span>
+                  <strong id="sync-status-label">未設定（この端末のみ保存）</strong>
+                </div>
+                <button id="btn-sync-now" type="button" class="outline-btn hidden" style="padding:6px 10px;font-size:12px;">🔄 今すぐ同期</button>
+              </div>
+              <p id="sync-status-detail" class="lib-sub" style="margin:0;">iPadとパパ・ママのスマホをFirebaseでつなぐと、保存した瞬間にリアルタイム反映されます。</p>
+            </div>
+
+            <div>
+              <label for="input-firebase-url" class="lib-sub" style="display:block;margin-bottom:4px;font-weight:800;">1. Firebase Realtime Database のURL</label>
+              <input id="input-firebase-url" class="text-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://xxxxx-default-rtdb.asia-southeast1.firebasedatabase.app" />
+              <p class="lib-sub" style="margin:4px 0 0;font-size:11.5px;">※ Firebaseの「databaseURL」を含む設定コードをそのまま貼ってもURLを自動抽出します。</p>
+            </div>
+
+            <div>
+              <div class="field-label" style="margin-bottom:4px;">
+                <label for="input-sync-room" class="lib-sub" style="font-weight:800;">2. 家族のあいことば（ルームID・4文字以上）</label>
+                <button id="btn-gen-room-code" type="button" class="outline-btn" style="padding:4px 9px;font-size:11.5px;">🎲 自動作成</button>
+              </div>
+              <input id="input-sync-room" class="text-input" type="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="例：aoi-soccer-2026（推測されにくい文字）" />
+            </div>
+
+            <div id="sync-error-box" class="sync-error-box hidden"></div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button id="btn-sync-connect" type="button" class="save-btn" style="flex:1;min-width:210px;padding:12px 14px;font-size:14.5px;">☁️ 接続してリアルタイム同期をONにする</button>
+              <button id="btn-sync-disconnect" type="button" class="delete-btn hidden" style="padding:11px 13px;">同期を解除</button>
+            </div>
+          </div>
+
+          <div id="sync-share-box" class="settings-box hidden" style="background:#f0f9ff;border-color:#7dd3fc;">
+            <div class="field-label" style="margin-bottom:0;">
+              <span>📱 もう1台の端末（iPad・スマホ）を1タップ接続</span>
+            </div>
+            <p class="lib-sub" style="margin:0;">下のリンクをLINEやAirDropでiPad（またはパパのスマホ）へ送って開くだけで、URLを手打ちせずに設定できます！</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button id="btn-copy-pairing-link" type="button" class="outline-btn sky">🔗 ペアリングリンクをコピー</button>
+              <button id="btn-share-pairing-link" type="button" class="outline-btn">📤 LINE・AirDropで送る</button>
+            </div>
+            <p class="lib-sub" style="margin:0;font-size:11.5px;">※ 家族以外には共有しないでください。動画ファイル本体は各端末に保存され、記録・回数・メモ・目標・コースが同期されます。</p>
+          </div>
+
+          <details class="sync-guide-details">
+            <summary>📖 3分でできる Firebase 無料セットアップ手順（初回のみ）</summary>
+            <div class="sync-guide-body">
+              <ol class="sync-guide-list">
+                <li><strong>Firebase Console</strong>（<code>console.firebase.google.com</code>）にGoogleアカウントでログインし、<strong>「プロジェクトを作成」</strong>（無料Sparkプラン）を押します。</li>
+                <li>左メニューの <strong>「構築」→「Realtime Database」→「データベースを作成」</strong> を押します（ロケーションはシンガポール等でOK、最初は「ロックモード」で作成）。</li>
+                <li>画面上部に表示されるURL（<code>https://〜.firebasedatabase.app</code>）をコピーして、上の「1. URL」に貼り付けます。</li>
+                <li><strong>「ルール」タブ</strong>を開き、下のルールに書き換えて<strong>「公開」</strong>を押します（30日切れ防止＆ルームIDを知らない人から一覧を見られない安全な設定です）。</li>
+                <li>上の「2. 家族のあいことば」を決めて<strong>「接続してリアルタイム同期をONにする」</strong>を押し、出てきた<strong>ペアリングリンク</strong>をiPadへ送って開けば完了！</li>
+              </ol>
+              <div class="sync-rules-head">
+                <span>🔒 おすすめセキュリティルール</span>
+                <button id="btn-copy-firebase-rules" type="button" class="outline-btn" style="padding:4px 9px;font-size:11.5px;">📋 ルールをコピー</button>
+              </div>
+              <pre id="firebase-rules-code" class="sync-rules-pre">{
+  "rules": {
+    "aoi_rooms": {
+      "$roomId": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+
         <!-- Subtab 1: JSON & Text Summary -->
-        <div id="subpanel-json" style="display:flex;flex-direction:column;gap:13px;">
+        <div id="subpanel-json" class="hidden" style="display:flex;flex-direction:column;gap:13px;">
           <div class="settings-box">
             <div class="field-label" style="margin-bottom:0;">
               <span>JSONデータの読み書き</span>
