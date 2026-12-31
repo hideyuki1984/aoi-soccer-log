@@ -3,6 +3,8 @@
 
   const STORAGE_KEY = 'aoi_soccer_training_v1';
   const LEGACY_V2_KEY = 'aoi_soccer_practice_log_v2';
+  const SYNC_STORAGE_KEY = 'aoi_soccer_cloud_sync_v1';
+  const SEED_TIMESTAMP = 1700000000000;
   const VIDEO_DB_NAME = 'aoi_soccer_videos_db_v1';
   const VIDEO_STORE_NAME = 'videos';
   const WEEKDAYS_JP = ['日', '月', '火', '水', '木', '金', '土'];
@@ -214,14 +216,26 @@
 
   // ==================== LOCALSTORAGE ====================
   let memoryFallback = null;
+  let onLocalStateSavedHook = null;
+
   function loadState() {
-    let state = { records: {}, goals: {}, courses: clone(DEFAULT_COURSES), settings: { ...DEFAULT_SETTINGS }, historySeededV1: false };
+    let state = {
+      records: {},
+      deletedRecords: {},
+      goals: {},
+      goalMeta: {},
+      courses: clone(DEFAULT_COURSES),
+      coursesUpdatedAt: SEED_TIMESTAMP,
+      settings: { ...DEFAULT_SETTINGS },
+      historySeededV1: false
+    };
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(LEGACY_V2_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           state.courses = normalizeCourses(parsed.courses);
+          state.coursesUpdatedAt = Number(parsed.coursesUpdatedAt) || SEED_TIMESTAMP;
           const rawSet = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
           const prepSec = [0, 3, 5].includes(Number(rawSet.prepCountdownSec)) ? Number(rawSet.prepCountdownSec) : DEFAULT_SETTINGS.prepCountdownSec;
           let endSec = DEFAULT_SETTINGS.endCountdownSec;
@@ -233,6 +247,14 @@
             endCountdownSec: endSec
           };
           if (parsed.goals && typeof parsed.goals === 'object') state.goals = Object.assign({}, parsed.goals);
+          if (parsed.goalMeta && typeof parsed.goalMeta === 'object') state.goalMeta = Object.assign({}, parsed.goalMeta);
+          if (parsed.deletedRecords && typeof parsed.deletedRecords === 'object') {
+            Object.keys(parsed.deletedRecords).forEach((k) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number(parsed.deletedRecords[k]) > 0) {
+                state.deletedRecords[k] = Number(parsed.deletedRecords[k]);
+              }
+            });
+          }
           if (parsed.records && typeof parsed.records === 'object') {
             Object.keys(parsed.records).forEach((k) => {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
@@ -251,20 +273,23 @@
       Object.keys(INITIAL_HISTORY_RECORDS).forEach((dKey) => {
         if (!state.records[dKey]) {
           const src = INITIAL_HISTORY_RECORDS[dKey];
-          state.records[dKey] = { course: src.course, checks: Object.assign({}, src.checks), lifting: src.lifting, memo: src.memo || '', updatedAt: Date.now() };
+          state.records[dKey] = { course: src.course, checks: Object.assign({}, src.checks), lifting: src.lifting, memo: src.memo || '', updatedAt: SEED_TIMESTAMP };
         }
       });
-      if (!state.goals['2026-11']) state.goals['2026-11'] = '29回安定';
-      if (!state.goals['2026-12']) state.goals['2026-12'] = '29回安定';
+      if (!state.goals['2026-11']) { state.goals['2026-11'] = '29回安定'; state.goalMeta['2026-11'] = SEED_TIMESTAMP; }
+      if (!state.goals['2026-12']) { state.goals['2026-12'] = '29回安定'; state.goalMeta['2026-12'] = SEED_TIMESTAMP; }
       state.historySeededV1 = true;
-      saveState(state);
+      saveState(state, { skipCloud: true });
     }
     return state;
   }
 
-  function saveState(nextState) {
+  function saveState(nextState, opts) {
     memoryFallback = clone(nextState);
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)); } catch (_) {}
+    if ((!opts || !opts.skipCloud) && typeof onLocalStateSavedHook === 'function') {
+      onLocalStateSavedHook();
+    }
   }
 
   // ==================== INDEXEDDB VIDEO STORAGE ====================
@@ -422,7 +447,7 @@
   let playerDeletePending = false;
   let noteSaveTimer = null;
 
-  let settingsSubtab = 'json';
+  let settingsSubtab = 'sync';
   let jsonExportMode = 'simple';
   let editingCourseId = '60';
   let deferredPwaPrompt = null;
@@ -2051,11 +2076,13 @@
 
   function renderSettingsModal() {
     document.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.subtab === settingsSubtab));
-    ['json', 'courses', 'sound'].forEach((s) => document.getElementById(`subpanel-${s}`).classList.toggle('hidden', s !== settingsSubtab));
+    ['sync', 'json', 'courses', 'sound'].forEach((s) => document.getElementById(`subpanel-${s}`).classList.toggle('hidden', s !== settingsSubtab));
     const bodyEl = document.getElementById('settings-modal-body');
     if (bodyEl) bodyEl.scrollTop = 0;
 
-    if (settingsSubtab === 'json') {
+    if (settingsSubtab === 'sync') {
+      renderSyncSettingsUI();
+    } else if (settingsSubtab === 'json') {
       document.getElementById('btn-json-mode-simple').classList.toggle('active', jsonExportMode === 'simple');
       document.getElementById('btn-json-mode-full').classList.toggle('active', jsonExportMode === 'full');
       document.getElementById('settings-json-textarea').value = buildExportJson();
@@ -2125,24 +2152,40 @@
       return;
     }
 
+    const nowTs = Date.now();
     const nextCourses = parsed.courses ? normalizeCourses(parsed.courses) : appState.courses;
     const nextGoals = mode === 'replace' ? {} : Object.assign({}, appState.goals);
+    const nextGoalMeta = mode === 'replace' ? {} : Object.assign({}, appState.goalMeta);
     if (parsed.goals && typeof parsed.goals === 'object') {
-      Object.keys(parsed.goals).forEach((k) => { if (/^\d{4}-\d{2}$/.test(k)) nextGoals[k] = String(parsed.goals[k]); });
+      Object.keys(parsed.goals).forEach((k) => {
+        if (/^\d{4}-\d{2}$/.test(k)) {
+          nextGoals[k] = String(parsed.goals[k]);
+          nextGoalMeta[k] = nowTs;
+        }
+      });
     }
     const nextRecords = mode === 'replace' ? {} : Object.assign({}, appState.records);
+    const nextDeleted = mode === 'replace' ? {} : Object.assign({}, appState.deletedRecords);
     let count = 0;
     if (parsed.records && typeof parsed.records === 'object') {
       Object.keys(parsed.records).forEach((dKey) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dKey)) return;
         const rec = normalizeIncomingRecord(parsed.records[dKey], nextCourses);
-        if (rec) { nextRecords[dKey] = rec; count++; }
+        if (rec) {
+          rec.updatedAt = nowTs;
+          nextRecords[dKey] = rec;
+          delete nextDeleted[dKey];
+          count++;
+        }
       });
     }
 
     appState.courses = nextCourses;
+    if (parsed.courses) appState.coursesUpdatedAt = nowTs;
     appState.goals = nextGoals;
+    appState.goalMeta = nextGoalMeta;
     appState.records = nextRecords;
+    appState.deletedRecords = nextDeleted;
     if (parsed.settings && typeof parsed.settings === 'object') appState.settings = Object.assign({}, appState.settings, parsed.settings);
     saveState(appState);
     renderMenuGuide();
@@ -2198,6 +2241,7 @@
     const btn = document.getElementById('btn-delete-day');
     if (!deleteConfirmPending) { deleteConfirmPending = true; btn.classList.add('confirming'); btn.textContent = 'ほんとうに？'; return; }
     delete appState.records[activeDateKey];
+    appState.deletedRecords[activeDateKey] = Date.now();
     saveState(appState);
     closeDayModal();
     renderAll();
@@ -2253,7 +2297,9 @@
   document.getElementById('btn-back-goal-modal').addEventListener('click', () => closeGoal());
   document.getElementById('btn-save-goal').addEventListener('click', () => {
     const val = document.getElementById('input-goal-text').value.trim() || '29回安定';
-    appState.goals[formatMonthKey(viewYear, viewMonth)] = val;
+    const mKey = formatMonthKey(viewYear, viewMonth);
+    appState.goals[mKey] = val;
+    appState.goalMeta[mKey] = Date.now();
     saveState(appState);
     closeGoal();
     renderAll();
@@ -2390,6 +2436,7 @@
       ]
     };
     editingCourseId = nid;
+    appState.coursesUpdatedAt = Date.now();
     saveState(appState);
     renderCourseEditor();
     renderMenuGuide();
@@ -2398,6 +2445,7 @@
   document.getElementById('btn-reset-courses').addEventListener('click', () => {
     appState.courses = clone(DEFAULT_COURSES);
     editingCourseId = '60';
+    appState.coursesUpdatedAt = Date.now();
     saveState(appState);
     renderCourseEditor();
     renderMenuGuide();
@@ -2433,6 +2481,7 @@
       const tot = getCourseTotalMin(c);
       c.shortLabel = c.id === '60' ? '60分' : c.id === '30' ? '30分' : `${tot}分`;
       c.compactLabel = c.id === '60' ? '60' : c.id === '30' ? '30' : String(tot);
+      appState.coursesUpdatedAt = Date.now();
       saveState(appState);
       renderCourseEditor();
       renderMenuGuide();
@@ -2443,6 +2492,7 @@
     if (e.target.id === 'btn-ed-delete-course') {
       delete appState.courses[editingCourseId];
       editingCourseId = Object.keys(appState.courses)[0] || '60';
+      appState.coursesUpdatedAt = Date.now();
       saveState(appState);
       renderCourseEditor();
       renderMenuGuide();
@@ -2454,17 +2504,17 @@
   // Sound & PWA
   document.getElementById('select-prep-countdown').addEventListener('change', (e) => {
     appState.settings.prepCountdownSec = Number(e.target.value) || 0;
-    saveState(appState);
+    saveState(appState, { skipCloud: true });
     previewPrepSequence();
   });
   document.getElementById('select-end-countdown').addEventListener('change', (e) => {
     appState.settings.endCountdownSec = Number(e.target.value) || 0;
-    saveState(appState);
+    saveState(appState, { skipCloud: true });
     previewEndSequence();
   });
   document.getElementById('select-sound-preset').addEventListener('change', (e) => {
     appState.settings.soundPreset = e.target.value;
-    saveState(appState);
+    saveState(appState, { skipCloud: true });
     playTimerSound();
   });
   document.getElementById('btn-test-prep-sound').addEventListener('click', previewPrepSequence);
@@ -2513,11 +2563,714 @@
     window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
   }
 
+  // ==================== FIREBASE REALTIME CLOUD SYNC ====================
+  function createDeviceId() {
+    try {
+      const bytes = new Uint8Array(6);
+      window.crypto.getRandomValues(bytes);
+      return 'dev_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch (_) {
+      return 'dev_' + Math.random().toString(36).slice(2, 10);
+    }
+  }
+
+  function loadSyncConfig() {
+    const base = { enabled: false, databaseUrl: '', roomCode: '', deviceId: createDeviceId(), lastSyncedAt: 0, pendingPush: false };
+    try {
+      const raw = window.localStorage.getItem(SYNC_STORAGE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          return {
+            enabled: Boolean(p.enabled && p.databaseUrl && p.roomCode),
+            databaseUrl: String(p.databaseUrl || ''),
+            roomCode: String(p.roomCode || ''),
+            deviceId: String(p.deviceId || base.deviceId),
+            lastSyncedAt: Number(p.lastSyncedAt) || 0,
+            pendingPush: Boolean(p.pendingPush)
+          };
+        }
+      }
+    } catch (_) {}
+    return base;
+  }
+
+  function saveSyncConfig() {
+    try { window.localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(syncConfig)); } catch (_) {}
+  }
+
+  let syncConfig = loadSyncConfig();
+  let syncRuntimeState = syncConfig.enabled ? 'syncing' : 'off'; // off | syncing | connected | offline | error
+  let syncErrorMessage = '';
+  let syncEventSource = null;
+  let syncReconnectTimer = null;
+  let syncReconnectDelay = 3000;
+  let syncPushDebounceTimer = null;
+  let syncInFlight = null;
+  let syncQueuedOpts = null;
+  let lastResumeSyncMs = 0;
+  let pendingPairingBanner = false;
+  let pairingDraft = null;
+
+  function normalizeFirebaseDbUrl(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return '';
+    const fbMatch = text.match(/https:\/\/[a-zA-Z0-9.-]+\.(?:firebasedatabase\.app|firebaseio\.com)(?:\/[^\s"'`,}]*)?/i);
+    if (fbMatch) {
+      try {
+        const u = new URL(fbMatch[0]);
+        return `${u.protocol}//${u.host}`;
+      } catch (_) {}
+    }
+    const localMatch = text.match(/http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s"'`,}]*)?/i);
+    if (localMatch) {
+      try {
+        const u = new URL(localMatch[0]);
+        return `${u.protocol}//${u.host}`;
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  async function computeRoomKey(roomCode) {
+    const clean = `aoi-soccer-v1:${String(roomCode || '').trim()}`;
+    if (window.crypto && window.crypto.subtle && typeof TextEncoder !== 'undefined') {
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(clean));
+      return Array.from(new Uint8Array(buf)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    // Deterministic fallback for non-HTTPS local test contexts
+    let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+    for (let i = 0; i < clean.length; i++) {
+      const c = clean.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+    }
+    return (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).repeat(2);
+  }
+
+  async function getRoomEndpointUrl(dbUrl, roomCode) {
+    const key = await computeRoomKey(roomCode);
+    return `${dbUrl}/aoi_rooms/${key}.json`;
+  }
+
+  function isRecordSeedEquivalent(dKey, rec) {
+    const seed = INITIAL_HISTORY_RECORDS[dKey];
+    if (!seed || !rec) return false;
+    if (rec.course !== seed.course) return false;
+    if ((rec.lifting ?? null) !== (seed.lifting ?? null)) return false;
+    if (String(rec.memo || '').trim() !== '') return false;
+    if (rec.condition || rec.weather) return false;
+    const recChecks = rec.checks || {};
+    const seedChecks = seed.checks || {};
+    const k1 = Object.keys(recChecks).filter((k) => recChecks[k]).sort();
+    const k2 = Object.keys(seedChecks).filter((k) => seedChecks[k]).sort();
+    return k1.length === k2.length && k1.every((k, i) => k === k2[i]);
+  }
+
+  function recordsEqual(a, b) {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    if (a.course !== b.course || (a.lifting ?? null) !== (b.lifting ?? null)) return false;
+    if (String(a.memo || '') !== String(b.memo || '')) return false;
+    if ((a.condition || '') !== (b.condition || '') || (a.weather || '') !== (b.weather || '')) return false;
+    const ca = a.checks || {}, cb = b.checks || {};
+    const ka = Object.keys(ca).filter((k) => ca[k]).sort();
+    const kb = Object.keys(cb).filter((k) => cb[k]).sort();
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+  }
+
+  function mergeCloudSnapshot(remoteObj) {
+    if (!remoteObj || typeof remoteObj !== 'object') {
+      return { localChanged: false, remoteNeedsUpdate: true };
+    }
+
+    let localChanged = false;
+    let remoteNeedsUpdate = false;
+
+    // 1. Courses merge
+    const remoteCoursesTs = Number(remoteObj.coursesUpdatedAt) || 0;
+    const localCoursesTs = Number(appState.coursesUpdatedAt) || SEED_TIMESTAMP;
+    if (remoteObj.courses && typeof remoteObj.courses === 'object' && remoteCoursesTs > localCoursesTs) {
+      const normalized = normalizeCourses(remoteObj.courses);
+      if (JSON.stringify(normalized) !== JSON.stringify(appState.courses)) {
+        appState.courses = normalized;
+        localChanged = true;
+      }
+      appState.coursesUpdatedAt = remoteCoursesTs;
+    } else if (localCoursesTs > remoteCoursesTs || !remoteObj.courses) {
+      remoteNeedsUpdate = true;
+    }
+
+    // 2. Goals merge
+    const rGoals = remoteObj.goals && typeof remoteObj.goals === 'object' ? remoteObj.goals : {};
+    const rGoalMeta = remoteObj.goalMeta && typeof remoteObj.goalMeta === 'object' ? remoteObj.goalMeta : {};
+    const allGoalMonths = new Set([...Object.keys(appState.goals || {}), ...Object.keys(rGoals)]);
+    allGoalMonths.forEach((mKey) => {
+      if (!/^\d{4}-\d{2}$/.test(mKey)) return;
+      const lVal = appState.goals[mKey];
+      const rVal = typeof rGoals[mKey] === 'string' ? rGoals[mKey] : (rGoals[mKey] && rGoals[mKey].value ? String(rGoals[mKey].value) : undefined);
+      const lTs = Number((appState.goalMeta || {})[mKey]) || SEED_TIMESTAMP;
+      const rTs = Number(rGoalMeta[mKey]) || (rGoals[mKey] && Number(rGoals[mKey].updatedAt)) || SEED_TIMESTAMP;
+      if (rVal !== undefined && (lVal === undefined || rTs > lTs)) {
+        if (appState.goals[mKey] !== rVal) localChanged = true;
+        appState.goals[mKey] = rVal;
+        appState.goalMeta[mKey] = rTs;
+      } else if (lVal !== undefined && (rVal === undefined || lTs > rTs || lVal !== rVal)) {
+        remoteNeedsUpdate = true;
+      }
+    });
+
+    // 3. Records & deletedRecords merge (per dateKey, seed-safe!)
+    const rRecords = remoteObj.records && typeof remoteObj.records === 'object' ? remoteObj.records : {};
+    const rDeleted = remoteObj.deletedRecords && typeof remoteObj.deletedRecords === 'object' ? remoteObj.deletedRecords : {};
+    const allDates = new Set([
+      ...Object.keys(appState.records || {}),
+      ...Object.keys(rRecords),
+      ...Object.keys(appState.deletedRecords || {}),
+      ...Object.keys(rDeleted)
+    ]);
+
+    allDates.forEach((dKey) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dKey)) return;
+      const lRec = appState.records[dKey] || null;
+      const rRecRaw = rRecords[dKey] || null;
+      const rRec = rRecRaw ? normalizeIncomingRecord(rRecRaw, appState.courses) : null;
+      const lDel = Number((appState.deletedRecords || {})[dKey]) || 0;
+      const rDel = Number(rDeleted[dKey]) || 0;
+      const maxDel = Math.max(lDel, rDel);
+
+      if (maxDel > lDel) { appState.deletedRecords[dKey] = maxDel; }
+      if (maxDel > rDel) { remoteNeedsUpdate = true; }
+
+      let winner = null;
+      let winnerSource = 'none';
+      if (lRec && rRec) {
+        const lSeed = isRecordSeedEquivalent(dKey, lRec);
+        const rSeed = isRecordSeedEquivalent(dKey, rRec);
+        if (lSeed && !rSeed) {
+          winner = rRec; winnerSource = 'remote';
+        } else if (!lSeed && rSeed) {
+          winner = lRec; winnerSource = 'local';
+        } else {
+          const lTs = Number(lRec.updatedAt) || SEED_TIMESTAMP;
+          const rTs = Number(rRec.updatedAt) || SEED_TIMESTAMP;
+          if (rTs > lTs) { winner = rRec; winnerSource = 'remote'; }
+          else { winner = lRec; winnerSource = 'local'; }
+        }
+      } else if (rRec) {
+        winner = rRec; winnerSource = 'remote';
+      } else if (lRec) {
+        winner = lRec; winnerSource = 'local';
+      }
+
+      if (winner && maxDel > (Number(winner.updatedAt) || SEED_TIMESTAMP)) {
+        if (lRec) { delete appState.records[dKey]; localChanged = true; }
+        if (rRec) { remoteNeedsUpdate = true; }
+        return;
+      }
+
+      if (winner) {
+        if (winnerSource === 'remote') {
+          if (!lRec || !recordsEqual(lRec, winner)) {
+            appState.records[dKey] = winner;
+            delete appState.deletedRecords[dKey];
+            localChanged = true;
+          }
+        } else {
+          if (!rRec || !recordsEqual(rRec, winner)) {
+            remoteNeedsUpdate = true;
+          }
+        }
+      }
+    });
+
+    return { localChanged, remoteNeedsUpdate };
+  }
+
+  function buildCloudPayload() {
+    return {
+      schemaVersion: 1,
+      updatedAt: Date.now(),
+      updatedBy: syncConfig.deviceId,
+      records: appState.records,
+      deletedRecords: appState.deletedRecords || {},
+      goals: appState.goals,
+      goalMeta: appState.goalMeta || {},
+      courses: appState.courses,
+      coursesUpdatedAt: appState.coursesUpdatedAt || SEED_TIMESTAMP
+    };
+  }
+
+  function formatSyncTimeJP(ts) {
+    if (!ts) return '未同期';
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  }
+
+  function updateSyncStatusUI() {
+    const pill = document.getElementById('btn-sync-status-pill');
+    const pillText = document.getElementById('sync-hero-pill-text');
+    if (pill && pillText) {
+      if (!syncConfig.enabled) {
+        pill.classList.add('hidden');
+      } else {
+        pill.classList.remove('hidden', 'syncing', 'offline', 'error');
+        if (syncRuntimeState === 'connected') {
+          pillText.textContent = 'リアルタイム同期中';
+        } else if (syncRuntimeState === 'syncing') {
+          pill.classList.add('syncing');
+          pillText.textContent = '同期中...';
+        } else if (syncRuntimeState === 'offline') {
+          pill.classList.add('offline');
+          pillText.textContent = 'オフライン（自動再開）';
+        } else {
+          pill.classList.add('error');
+          pillText.textContent = '同期エラー';
+        }
+      }
+    }
+
+    const card = document.getElementById('sync-status-card');
+    if (!card) return;
+    const dot = document.getElementById('sync-status-dot');
+    const label = document.getElementById('sync-status-label');
+    const detail = document.getElementById('sync-status-detail');
+    const nowBtn = document.getElementById('btn-sync-now');
+    const discBtn = document.getElementById('btn-sync-disconnect');
+    const shareBox = document.getElementById('sync-share-box');
+    const connectBtn = document.getElementById('btn-sync-connect');
+    const errBox = document.getElementById('sync-error-box');
+    const pairBanner = document.getElementById('sync-pairing-banner');
+
+    card.classList.remove('connected', 'offline', 'error');
+    dot.className = 'sync-dot-lg';
+    if (pairBanner) pairBanner.classList.toggle('hidden', !pendingPairingBanner);
+
+    if (syncErrorMessage) {
+      errBox.textContent = syncErrorMessage;
+      errBox.classList.remove('hidden');
+    } else {
+      errBox.classList.add('hidden');
+    }
+
+    if (!syncConfig.enabled) {
+      dot.classList.add('off');
+      label.textContent = '未設定（この端末のみ保存）';
+      detail.textContent = 'iPadとパパ・ママのスマホをFirebaseでつなぐと、保存した瞬間にリアルタイム反映されます。';
+      nowBtn.classList.add('hidden');
+      discBtn.classList.add('hidden');
+      shareBox.classList.add('hidden');
+      connectBtn.textContent = '☁️ 接続してリアルタイム同期をONにする';
+      return;
+    }
+
+    nowBtn.classList.remove('hidden');
+    discBtn.classList.remove('hidden');
+    shareBox.classList.remove('hidden');
+    connectBtn.textContent = '☁️ 接続先を更新して再同期する';
+
+    if (syncRuntimeState === 'connected') {
+      card.classList.add('connected');
+      dot.classList.add('connected');
+      label.textContent = 'リアルタイム同期中 ✓';
+      detail.textContent = `最終同期：${formatSyncTimeJP(syncConfig.lastSyncedAt)}（あいことば：${syncConfig.roomCode}）`;
+    } else if (syncRuntimeState === 'syncing') {
+      dot.classList.add('syncing');
+      label.textContent = 'クラウドと同期しています...';
+      detail.textContent = '最新の練習記録を確認中です。';
+    } else if (syncRuntimeState === 'offline') {
+      card.classList.add('offline');
+      dot.classList.add('offline');
+      label.textContent = 'オフライン待機中';
+      detail.textContent = 'ネットにつながると自動で最新記録を同期します（この端末への保存は完了しています）。';
+    } else {
+      card.classList.add('error');
+      dot.classList.add('error');
+      label.textContent = '同期エラー';
+      detail.textContent = 'URL・ルール設定・ネットワークを確認して「今すぐ同期」をお試しください。';
+    }
+  }
+
+  function renderSyncSettingsUI() {
+    const urlInput = document.getElementById('input-firebase-url');
+    const roomInput = document.getElementById('input-sync-room');
+    if (pairingDraft) {
+      urlInput.value = pairingDraft.databaseUrl;
+      roomInput.value = pairingDraft.roomCode;
+    } else {
+      if (!urlInput.value || syncConfig.enabled) urlInput.value = syncConfig.databaseUrl || urlInput.value;
+      if (!roomInput.value || syncConfig.enabled) roomInput.value = syncConfig.roomCode || roomInput.value;
+    }
+    updateSyncStatusUI();
+  }
+
+  function explainFirebaseHttpError(status) {
+    if (status === 401 || status === 403) {
+      return 'アクセスが拒否されました（HTTP ' + status + '）。Firebase Console の「Realtime Database ＞ ルール」タブに下のセキュリティルールを貼り付けて「公開」を押してください。';
+    }
+    if (status === 404) {
+      return 'データベースURLが見つかりません（HTTP 404）。Realtime Database のURL（https://〜.firebasedatabase.app）をもう一度確認してください。';
+    }
+    return `クラウド通信エラー（HTTP ${status}）。時間をおいて再度お試しください。`;
+  }
+
+  async function syncWithCloud(opts) {
+    const options = Object.assign({ reason: 'manual', pushLocal: false, notifyOnRemoteChange: false }, opts);
+    if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.roomCode) return false;
+    if (syncInFlight) {
+      syncQueuedOpts = {
+        reason: options.reason,
+        pushLocal: Boolean((syncQueuedOpts && syncQueuedOpts.pushLocal) || options.pushLocal),
+        notifyOnRemoteChange: Boolean((syncQueuedOpts && syncQueuedOpts.notifyOnRemoteChange) || options.notifyOnRemoteChange)
+      };
+      return syncInFlight;
+    }
+
+    syncInFlight = (async () => {
+      syncRuntimeState = 'syncing';
+      syncErrorMessage = '';
+      updateSyncStatusUI();
+      try {
+        const endpoint = await getRoomEndpointUrl(syncConfig.databaseUrl, syncConfig.roomCode);
+        const getRes = await fetch(endpoint, { method: 'GET', cache: 'no-store' });
+        if (!getRes.ok) {
+          throw new Error(explainFirebaseHttpError(getRes.status));
+        }
+        const remoteObj = await getRes.json();
+        const { localChanged, remoteNeedsUpdate } = mergeCloudSnapshot(remoteObj);
+
+        if (localChanged) {
+          saveState(appState, { skipCloud: true });
+          renderMenuGuide();
+          renderAll();
+          if (document.getElementById('settings-modal').classList.contains('open') && settingsSubtab === 'json') {
+            renderSettingsModal();
+          }
+          if (options.notifyOnRemoteChange) {
+            showToast('☁️ ほかの端末の最新きろくを反映したよ！', false);
+          }
+        }
+
+        if (options.pushLocal || remoteNeedsUpdate || syncConfig.pendingPush || !remoteObj) {
+          const putRes = await fetch(endpoint, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildCloudPayload())
+          });
+          if (!putRes.ok) {
+            throw new Error(explainFirebaseHttpError(putRes.status));
+          }
+          syncConfig.pendingPush = false;
+        }
+
+        syncConfig.lastSyncedAt = Date.now();
+        saveSyncConfig();
+        syncRuntimeState = 'connected';
+        syncErrorMessage = '';
+        updateSyncStatusUI();
+        return true;
+      } catch (err) {
+        if (options.pushLocal) syncConfig.pendingPush = true;
+        saveSyncConfig();
+        if (navigator.onLine === false) {
+          syncRuntimeState = 'offline';
+          syncErrorMessage = '';
+        } else {
+          syncRuntimeState = 'error';
+          syncErrorMessage = err && err.message ? err.message : 'Firebaseに接続できませんでした。';
+        }
+        updateSyncStatusUI();
+        return false;
+      } finally {
+        syncInFlight = null;
+        if (syncQueuedOpts) {
+          const next = syncQueuedOpts;
+          syncQueuedOpts = null;
+          setTimeout(() => { syncWithCloud(next); }, 80);
+        }
+      }
+    })();
+
+    return syncInFlight;
+  }
+
+  function stopRealtimeStream() {
+    if (syncReconnectTimer) { clearTimeout(syncReconnectTimer); syncReconnectTimer = null; }
+    if (syncEventSource) {
+      try { syncEventSource.close(); } catch (_) {}
+      syncEventSource = null;
+    }
+  }
+
+  async function startRealtimeStream() {
+    stopRealtimeStream();
+    if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.roomCode) return;
+    if (typeof window.EventSource === 'undefined') return;
+
+    const endpoint = await getRoomEndpointUrl(syncConfig.databaseUrl, syncConfig.roomCode);
+    try {
+      const es = new window.EventSource(endpoint);
+      syncEventSource = es;
+
+      es.addEventListener('open', () => {
+        syncReconnectDelay = 3000;
+        if (syncRuntimeState !== 'syncing') {
+          syncRuntimeState = 'connected';
+          updateSyncStatusUI();
+        }
+      });
+
+      es.addEventListener('put', (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (!msg || typeof msg !== 'object') return;
+          syncRuntimeState = 'connected';
+          syncErrorMessage = '';
+          if (msg.path === '/') {
+            if (!msg.data || typeof msg.data !== 'object') return;
+            syncConfig.lastSyncedAt = Date.now();
+            saveSyncConfig();
+            if (msg.data.updatedBy === syncConfig.deviceId) {
+              updateSyncStatusUI();
+              return;
+            }
+            const { localChanged } = mergeCloudSnapshot(msg.data);
+            if (localChanged) {
+              saveState(appState, { skipCloud: true });
+              renderMenuGuide();
+              renderAll();
+              if (document.getElementById('settings-modal').classList.contains('open') && settingsSubtab === 'json') {
+                renderSettingsModal();
+              }
+              showToast('☁️ ほかの端末の最新きろくを反映したよ！', false);
+            }
+            updateSyncStatusUI();
+          } else {
+            syncWithCloud({ reason: 'sse_subpath', pushLocal: false, notifyOnRemoteChange: true });
+          }
+        } catch (_) {}
+      });
+
+      es.addEventListener('patch', () => {
+        syncWithCloud({ reason: 'sse_patch', pushLocal: false, notifyOnRemoteChange: true });
+      });
+
+      es.addEventListener('cancel', () => {
+        syncRuntimeState = 'error';
+        syncErrorMessage = explainFirebaseHttpError(401);
+        updateSyncStatusUI();
+        stopRealtimeStream();
+      });
+
+      es.onerror = () => {
+        stopRealtimeStream();
+        if (!syncConfig.enabled) return;
+        if (navigator.onLine === false) {
+          syncRuntimeState = 'offline';
+          updateSyncStatusUI();
+          return;
+        }
+        const delay = syncReconnectDelay;
+        syncReconnectDelay = Math.min(20000, syncReconnectDelay * 2);
+        syncReconnectTimer = setTimeout(() => { startRealtimeStream(); }, delay);
+      };
+    } catch (_) {}
+  }
+
+  function scheduleCloudPush() {
+    if (!syncConfig.enabled) return;
+    syncConfig.pendingPush = true;
+    saveSyncConfig();
+    clearTimeout(syncPushDebounceTimer);
+    syncPushDebounceTimer = setTimeout(() => {
+      syncWithCloud({ reason: 'local_save', pushLocal: true, notifyOnRemoteChange: false });
+    }, 250);
+  }
+
+  onLocalStateSavedHook = scheduleCloudPush;
+
+  function encodeBase64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeBase64Url(b64) {
+    const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = norm + '='.repeat((4 - (norm.length % 4)) % 4);
+    const bin = atob(pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function buildPairingUrl() {
+    if (!syncConfig.databaseUrl || !syncConfig.roomCode) return '';
+    const payload = encodeBase64Url(JSON.stringify({ u: syncConfig.databaseUrl, r: syncConfig.roomCode }));
+    return `${window.location.origin}${window.location.pathname}#sync=${payload}`;
+  }
+
+  function checkPairingHash() {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#sync=')) return false;
+    try {
+      const parsed = JSON.parse(decodeBase64Url(hash.slice(6)));
+      const dbUrl = normalizeFirebaseDbUrl(parsed && parsed.u);
+      const roomCode = String((parsed && parsed.r) || '').trim();
+      if (dbUrl && roomCode.length >= 4) {
+        pairingDraft = { databaseUrl: dbUrl, roomCode };
+        pendingPairingBanner = true;
+        try { window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`); } catch (_) {}
+        settingsSubtab = 'sync';
+        openSettings();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  window.addEventListener('hashchange', () => { checkPairingHash(); });
+
+  // Sync UI Event Listeners
+  document.getElementById('btn-sync-status-pill').addEventListener('click', () => {
+    settingsSubtab = 'sync';
+    openSettings();
+  });
+
+  document.getElementById('btn-gen-room-code').addEventListener('click', () => {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let rand = '';
+    try {
+      const buf = new Uint8Array(8);
+      window.crypto.getRandomValues(buf);
+      rand = Array.from(buf, (b) => chars[b % chars.length]).join('');
+    } catch (_) {
+      rand = Math.random().toString(36).slice(2, 10);
+    }
+    document.getElementById('input-sync-room').value = `aoi-${rand}`;
+  });
+
+  document.getElementById('btn-sync-connect').addEventListener('click', async () => {
+    const rawUrl = document.getElementById('input-firebase-url').value;
+    const roomCode = document.getElementById('input-sync-room').value.trim();
+    const dbUrl = normalizeFirebaseDbUrl(rawUrl);
+
+    if (!dbUrl) {
+      syncErrorMessage = 'Firebase Realtime Database のURL（https://〜.firebasedatabase.app）を正しく入力してください。';
+      updateSyncStatusUI();
+      return;
+    }
+    if (roomCode.length < 4) {
+      syncErrorMessage = '家族のあいことばは4文字以上で入力してください（例：aoi-soccer-2026）。';
+      updateSyncStatusUI();
+      return;
+    }
+
+    document.getElementById('input-firebase-url').value = dbUrl;
+    syncConfig.databaseUrl = dbUrl;
+    syncConfig.roomCode = roomCode;
+    syncConfig.enabled = true;
+    syncConfig.pendingPush = true;
+    saveSyncConfig();
+
+    const ok = await syncWithCloud({ reason: 'connect', pushLocal: true, notifyOnRemoteChange: false });
+    if (ok) {
+      pendingPairingBanner = false;
+      pairingDraft = null;
+      await startRealtimeStream();
+      updateSyncStatusUI();
+      showToast('☁️ Firebaseリアルタイム同期をONにしたよ！', false);
+    }
+  });
+
+  document.getElementById('btn-sync-now').addEventListener('click', async () => {
+    const ok = await syncWithCloud({ reason: 'manual', pushLocal: true, notifyOnRemoteChange: true });
+    if (ok) {
+      if (!syncEventSource) await startRealtimeStream();
+      showToast('☁️ 最新の状態に同期したよ！', false);
+    }
+  });
+
+  document.getElementById('btn-sync-disconnect').addEventListener('click', () => {
+    stopRealtimeStream();
+    syncConfig.enabled = false;
+    syncConfig.pendingPush = false;
+    saveSyncConfig();
+    syncRuntimeState = 'off';
+    syncErrorMessage = '';
+    pendingPairingBanner = false;
+    pairingDraft = null;
+    updateSyncStatusUI();
+    showToast('クラウド同期を解除しました（端末の記録はそのままです）', false);
+  });
+
+  document.getElementById('btn-copy-pairing-link').addEventListener('click', async () => {
+    const link = buildPairingUrl();
+    if (!link) return;
+    const ok = await copyText(link);
+    showToast(ok ? '🔗 ペアリングリンクをコピーしたよ！iPadへ送って開いてね' : 'コピーできませんでした', false);
+  });
+
+  document.getElementById('btn-share-pairing-link').addEventListener('click', async () => {
+    const link = buildPairingUrl();
+    if (!link) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'あおいくん サッカー自主練ノート 同期リンク',
+          text: 'このリンクを開いて「接続してリアルタイム同期をONにする」を押すと、iPadとスマホで自動同期できます！',
+          url: link
+        });
+        return;
+      } catch (_) {}
+    }
+    const ok = await copyText(link);
+    showToast(ok ? '🔗 ペアリングリンクをコピーしたよ！LINE等で送ってね' : 'コピーできませんでした', false);
+  });
+
+  document.getElementById('btn-copy-firebase-rules').addEventListener('click', async () => {
+    const txt = document.getElementById('firebase-rules-code').textContent;
+    const ok = await copyText(txt);
+    showToast(ok ? '📋 セキュリティルールをコピーしたよ！' : 'コピーできませんでした', false);
+  });
+
+  window.addEventListener('online', () => {
+    if (!syncConfig.enabled) return;
+    syncWithCloud({ reason: 'online', pushLocal: true, notifyOnRemoteChange: true }).then((ok) => {
+      if (ok && !syncEventSource) startRealtimeStream();
+    });
+  });
+
+  window.addEventListener('offline', () => {
+    if (!syncConfig.enabled) return;
+    stopRealtimeStream();
+    syncRuntimeState = 'offline';
+    updateSyncStatusUI();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !syncConfig.enabled) return;
+    const now = Date.now();
+    if (now - lastResumeSyncMs < 3000) return;
+    lastResumeSyncMs = now;
+    syncWithCloud({ reason: 'resume', pushLocal: syncConfig.pendingPush, notifyOnRemoteChange: true }).then((ok) => {
+      if (ok && !syncEventSource) startRealtimeStream();
+    });
+  });
+
   // Boot
   (async function init() {
     initHistoryAnchor();
     renderMenuGuide();
     await loadVideoIndex();
     renderAll();
+    updateSyncStatusUI();
+
+    const openedPairing = checkPairingHash();
+    if (!openedPairing && syncConfig.enabled) {
+      const ok = await syncWithCloud({ reason: 'boot', pushLocal: syncConfig.pendingPush, notifyOnRemoteChange: false });
+      if (ok) startRealtimeStream();
+    }
   })();
 })();
