@@ -2564,6 +2564,11 @@
   }
 
   // ==================== FIREBASE REALTIME CLOUD SYNC ====================
+  const DEFAULT_FIREBASE_SYNC = {
+    databaseUrl: 'https://aoi-soccer-log-default-rtdb.firebaseio.com',
+    roomCode: 'aoi-soccer-2026-k8m4p9x2'
+  };
+
   function createDeviceId() {
     try {
       const bytes = new Uint8Array(6);
@@ -2575,19 +2580,41 @@
   }
 
   function loadSyncConfig() {
-    const base = { enabled: false, databaseUrl: '', roomCode: '', deviceId: createDeviceId(), lastSyncedAt: 0, pendingPush: false };
+    const base = {
+      enabled: true,
+      databaseUrl: DEFAULT_FIREBASE_SYNC.databaseUrl,
+      roomCode: DEFAULT_FIREBASE_SYNC.roomCode,
+      deviceId: createDeviceId(),
+      lastSyncedAt: 0,
+      pendingPush: true,
+      userDisabled: false
+    };
     try {
       const raw = window.localStorage.getItem(SYNC_STORAGE_KEY);
       if (raw) {
         const p = JSON.parse(raw);
         if (p && typeof p === 'object') {
+          if (p.userDisabled) {
+            return {
+              enabled: false,
+              databaseUrl: String(p.databaseUrl || DEFAULT_FIREBASE_SYNC.databaseUrl),
+              roomCode: String(p.roomCode || DEFAULT_FIREBASE_SYNC.roomCode),
+              deviceId: String(p.deviceId || base.deviceId),
+              lastSyncedAt: Number(p.lastSyncedAt) || 0,
+              pendingPush: false,
+              userDisabled: true
+            };
+          }
+          const dbUrl = String(p.databaseUrl || '').trim() || DEFAULT_FIREBASE_SYNC.databaseUrl;
+          const roomCode = String(p.roomCode || '').trim() || DEFAULT_FIREBASE_SYNC.roomCode;
           return {
-            enabled: Boolean(p.enabled && p.databaseUrl && p.roomCode),
-            databaseUrl: String(p.databaseUrl || ''),
-            roomCode: String(p.roomCode || ''),
+            enabled: Boolean(dbUrl && roomCode),
+            databaseUrl: dbUrl,
+            roomCode,
             deviceId: String(p.deviceId || base.deviceId),
             lastSyncedAt: Number(p.lastSyncedAt) || 0,
-            pendingPush: Boolean(p.pendingPush)
+            pendingPush: p.databaseUrl ? Boolean(p.pendingPush) : true,
+            userDisabled: false
           };
         }
       }
@@ -3172,6 +3199,7 @@
     syncConfig.roomCode = roomCode;
     syncConfig.enabled = true;
     syncConfig.pendingPush = true;
+    syncConfig.userDisabled = false;
     saveSyncConfig();
 
     const ok = await syncWithCloud({ reason: 'connect', pushLocal: true, notifyOnRemoteChange: false });
@@ -3196,6 +3224,7 @@
     stopRealtimeStream();
     syncConfig.enabled = false;
     syncConfig.pendingPush = false;
+    syncConfig.userDisabled = true;
     saveSyncConfig();
     syncRuntimeState = 'off';
     syncErrorMessage = '';
