@@ -2131,6 +2131,24 @@ button, input, textarea, select {
   min-height: 220px;
 }
 .player-video { width: 100%; max-height: 44vh; background: #000000; display: block; }
+.player-iframe { width: 100%; aspect-ratio: 16 / 9; min-height: 240px; border: 0; display: block; background: #000000; }
+
+.player-ext-bar {
+  background: #f0f9ff;
+  border: 1.5px solid #7dd3fc;
+  border-radius: 13px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.player-ext-hint {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0369a1;
+  line-height: 1.5;
+}
 
 .player-loading-overlay {
   position: absolute;
@@ -2180,8 +2198,10 @@ button, input, textarea, select {
   backdrop-filter: blur(4px);
 }
 .thumb-cloud-tag.synced { background: rgba(20, 83, 45, 0.84); color: #dcfce7; border-color: rgba(134, 239, 172, 0.6); }
+.thumb-cloud-tag.drive { background: rgba(3, 105, 161, 0.88); color: #e0f2fe; border-color: rgba(125, 211, 252, 0.7); }
 .thumb-cloud-tag.uploading { background: rgba(180, 83, 9, 0.88); color: #fef3c7; border-color: rgba(253, 224, 71, 0.6); }
 .thumb-cloud-tag.local { background: rgba(51, 65, 85, 0.82); color: #f1f5f9; border-color: rgba(148, 163, 184, 0.5); }
+.menu-v-btn.drive { background: #f0f9ff; border-color: #7dd3fc; color: #0369a1; }
 .speed-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-soft); border: 1.5px solid var(--border); border-radius: 13px; padding: 9px 11px; }
 .speed-label { font-size: 12.5px; font-weight: 900; color: var(--green-900); }
 .speed-btns { display: flex; gap: 6px; }
