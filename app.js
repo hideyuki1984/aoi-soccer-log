@@ -228,6 +228,8 @@
       coursesUpdatedAt: SEED_TIMESTAMP,
       videosMeta: {},
       deletedVideos: {},
+      driveFolderUrl: '',
+      driveFolderUpdatedAt: 0,
       settings: { ...DEFAULT_SETTINGS },
       historySeededV1: false
     };
@@ -275,6 +277,8 @@
               if (Number(parsed.deletedVideos[vid]) > 0) state.deletedVideos[vid] = Number(parsed.deletedVideos[vid]);
             });
           }
+          if (typeof parsed.driveFolderUrl === 'string') state.driveFolderUrl = parsed.driveFolderUrl.trim();
+          state.driveFolderUpdatedAt = Number(parsed.driveFolderUpdatedAt) || 0;
           state.historySeededV1 = Boolean(parsed.historySeededV1 || Object.keys(state.records).length > 0);
         }
       }
@@ -314,6 +318,8 @@
   const localVideoMetaMap = new Map();
   const videoUploadInFlight = new Set();
   const videoUploadProgress = {};
+  const videoCompressInFlight = new Set();
+  const videoCompressProgress = {};
   let videoIndex = [];
 
   function openVideoDb() {
@@ -339,9 +345,11 @@
 
   const stripBlob = (r) => ({
     id: r.id, dateKey: r.dateKey, course: r.course, menuId: r.menuId, menuName: r.menuName,
-    menuTime: r.menuTime || '', fileName: r.fileName, mimeType: r.mimeType, size: r.size || 0,
+    menuTime: r.menuTime || '', fileName: r.fileName || '', mimeType: r.mimeType || '', size: r.size || 0,
     duration: r.duration || 0, thumbnail: r.thumbnail || '', caption: r.caption || '',
-    shared: Boolean(r.shared), createdAt: r.createdAt || Date.now(), updatedAt: r.updatedAt || r.createdAt || Date.now()
+    shared: Boolean(r.shared), createdAt: r.createdAt || Date.now(), updatedAt: r.updatedAt || r.createdAt || Date.now(),
+    externalType: r.externalType || '', externalId: r.externalId || '',
+    externalUrl: r.externalUrl || '', embedUrl: r.embedUrl || ''
   });
 
   function rebuildVideoIndex() {
@@ -371,11 +379,15 @@
           caption: useCloudText ? (cm.caption || '') : existing.caption,
           shared: useCloudText ? Boolean(cm.shared) : existing.shared,
           thumbnail: existing.thumbnail || cm.thumbnail || '',
-          cloudSynced: Boolean(cm.cloudSynced),
+          cloudSynced: Boolean(cm.cloudSynced || cm.externalUrl),
           chunkCount: Number(cm.chunkCount) || 0,
+          externalType: cm.externalType || existing.externalType || '',
+          externalId: cm.externalId || existing.externalId || '',
+          externalUrl: cm.externalUrl || existing.externalUrl || '',
+          embedUrl: cm.embedUrl || existing.embedUrl || '',
           updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(cm.updatedAt) || 0)
         }));
-      } else if (cm.cloudSynced) {
+      } else if (cm.cloudSynced || cm.externalUrl) {
         merged.set(id, Object.assign({}, stripBlob(cm), {
           hasLocalBlob: false,
           cloudSynced: true,
@@ -386,7 +398,9 @@
 
     const items = Array.from(merged.values()).map((v) => Object.assign({}, v, {
       uploading: videoUploadInFlight.has(v.id),
-      uploadPct: videoUploadProgress[v.id] || 0
+      uploadPct: videoUploadProgress[v.id] || 0,
+      compressing: videoCompressInFlight.has(v.id),
+      compressPct: videoCompressProgress[v.id] || 0
     }));
     items.sort((a, b) => b.dateKey !== a.dateKey ? b.dateKey.localeCompare(a.dateKey) : (b.createdAt || 0) - (a.createdAt || 0));
     videoIndex = items;
@@ -558,6 +572,7 @@
 
   window.addEventListener('popstate', () => {
     // Priority 1: Close topmost open modal
+    if (document.getElementById('drive-video-modal').classList.contains('open')) { closeDriveVideoModal(true); return; }
     if (document.getElementById('player-modal').classList.contains('open')) { closeVideoPlayer(true); return; }
     if (document.getElementById('settings-modal').classList.contains('open')) { closeSettings(true); return; }
     if (document.getElementById('day-modal').classList.contains('open')) { closeDayModal(true); return; }
@@ -1576,10 +1591,19 @@
     filtered.forEach((v) => {
       const dayRec = appState.records[v.dateKey];
       const dur = formatDuration(v.duration);
-      const isTooLarge = (v.size || 0) > VIDEO_CLOUD_MAX_BYTES;
+      const isExt = Boolean(v.externalUrl);
+      const isTooLarge = !isExt && (v.size || 0) > VIDEO_CLOUD_MAX_BYTES;
       let cloudTagHtml = '';
-      if (v.uploading) {
+      if (v.compressing) {
+        cloudTagHtml = `<span class="thumb-cloud-tag uploading">⚙️ 軽量化中 ${v.compressPct || 0}%</span>`;
+      } else if (v.uploading) {
         cloudTagHtml = `<span class="thumb-cloud-tag uploading">⏳ クラウド同期中 ${v.uploadPct || 0}%</span>`;
+      } else if (v.externalType === 'gdrive') {
+        cloudTagHtml = `<span class="thumb-cloud-tag drive">📁 Googleドライブ</span>`;
+      } else if (v.externalType === 'youtube') {
+        cloudTagHtml = `<span class="thumb-cloud-tag drive">▶ YouTube</span>`;
+      } else if (isExt) {
+        cloudTagHtml = `<span class="thumb-cloud-tag drive">🔗 外部動画</span>`;
       } else if (v.cloudSynced) {
         cloudTagHtml = `<span class="thumb-cloud-tag synced">☁️ 全端末で見れる</span>`;
       } else if (isTooLarge) {
@@ -1592,7 +1616,7 @@
       card.className = 'video-card';
       card.innerHTML = `
         <div class="video-thumb-wrap" role="button" tabindex="0">
-          ${v.thumbnail ? `<img class="video-thumb-img" src="${v.thumbnail}" alt="" />` : `<div style="color:#dcfce7;font-size:38px;">🎬</div>`}
+          ${v.thumbnail ? `<img class="video-thumb-img" src="${v.thumbnail}" alt="" onerror="this.style.display='none'" />` : `<div style="color:#dcfce7;font-size:38px;">${v.externalType === 'gdrive' ? '📁' : '🎬'}</div>`}
           <div class="video-play-overlay"><div class="play-circle">▶</div></div>
           <span class="thumb-shared-tag ${v.shared ? 'done' : 'pending'}">${v.shared ? '✅ 共有済み' : '🟡 未共有'}</span>
           ${cloudTagHtml}
@@ -1607,11 +1631,11 @@
           <h3 class="video-card-title">${escapeHtml(v.menuName)}</h3>
           ${v.caption ? `<div class="video-caption-box">💬 ${escapeHtml(v.caption)}</div>` : ''}
           <div class="video-card-actions">
-            <button class="v-action-btn primary" type="button" data-act="play">▶ 再生・スロー</button>
+            <button class="v-action-btn primary" type="button" data-act="play">${isExt ? '▶ 再生する' : '▶ 再生・スロー'}</button>
             <button class="v-action-btn share" type="button" data-act="share">📤 共有</button>
-            <button class="v-action-btn" type="button" data-act="download">⬇ 保存</button>
-            ${(!v.cloudSynced && v.hasLocalBlob && !isTooLarge && !v.uploading)
-              ? `<button class="v-action-btn" type="button" data-act="cloudsync">☁️ 同期</button>`
+            <button class="v-action-btn" type="button" data-act="download">${isExt ? '📂 開く' : '⬇ 保存'}</button>
+            ${(!v.cloudSynced && v.hasLocalBlob && !isExt && !v.uploading && !v.compressing)
+              ? `<button class="v-action-btn" type="button" data-act="cloudsync">${isTooLarge ? '⚙️ 軽量化同期' : '☁️ 同期'}</button>`
               : `<button class="v-action-btn ${v.shared ? 'shared-on' : ''}" type="button" data-act="toggle">${v.shared ? '✅ 共有済' : '⬜ 未共有'}</button>`}
           </div>
         </div>
@@ -1624,7 +1648,12 @@
       if (csBtn) {
         csBtn.addEventListener('click', async () => {
           const full = await getVideoFull(v.id);
-          if (full && full.blob) uploadVideoToCloud(full, { notifySuccess: true });
+          if (!full || !full.blob) return;
+          if ((full.size || full.blob.size || 0) > VIDEO_CLOUD_MAX_BYTES) {
+            compressAndUploadVideo(full);
+          } else {
+            uploadVideoToCloud(full, { notifySuccess: true });
+          }
         });
       }
       const togBtn = card.querySelector('[data-act="toggle"]');
@@ -1639,6 +1668,320 @@
     });
     gridWrap.innerHTML = '';
     gridWrap.appendChild(grid);
+  }
+
+  function parseExternalVideoUrl(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
+    const urlStr = urlMatch ? urlMatch[0] : text;
+    let u;
+    try { u = new URL(urlStr); } catch (_) { return null; }
+
+    // 1. Google Drive file URL
+    if (/drive\.google\.com$/i.test(u.hostname)) {
+      let fid = '';
+      const m1 = u.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m1) fid = m1[1];
+      else if (u.searchParams.get('id')) fid = u.searchParams.get('id');
+      if (fid) {
+        return {
+          externalType: 'gdrive',
+          externalId: fid,
+          externalUrl: `https://drive.google.com/file/d/${fid}/view`,
+          embedUrl: `https://drive.google.com/file/d/${fid}/preview`,
+          thumbnail: `https://drive.google.com/thumbnail?id=${fid}&sz=w480`
+        };
+      }
+      return null;
+    }
+
+    // 2. YouTube / Shorts URL
+    if (/(?:youtube\.com|youtu\.be)$/i.test(u.hostname)) {
+      let yid = '';
+      if (/youtu\.be$/i.test(u.hostname)) yid = u.pathname.replace(/^\/+/, '').split('/')[0];
+      else if (u.pathname.startsWith('/shorts/')) yid = u.pathname.split('/')[2] || '';
+      else if (u.pathname.startsWith('/embed/')) yid = u.pathname.split('/')[2] || '';
+      else yid = u.searchParams.get('v') || '';
+      if (yid && /^[a-zA-Z0-9_-]{6,20}$/.test(yid)) {
+        return {
+          externalType: 'youtube',
+          externalId: yid,
+          externalUrl: `https://youtu.be/${yid}`,
+          embedUrl: `https://www.youtube.com/embed/${yid}?rel=0`,
+          thumbnail: `https://img.youtube.com/vi/${yid}/hqdefault.jpg`
+        };
+      }
+      return null;
+    }
+
+    // 3. Direct MP4 / MOV / WebM HTTPS URL
+    if (u.protocol === 'https:' && /\.(mp4|mov|m4v|webm)(\?|$)/i.test(u.pathname)) {
+      return {
+        externalType: 'direct',
+        externalId: '',
+        externalUrl: u.href,
+        embedUrl: '',
+        thumbnail: ''
+      };
+    }
+    return null;
+  }
+
+  function openDriveFolder() {
+    const url = (appState.driveFolderUrl && /^https?:\/\//i.test(appState.driveFolderUrl))
+      ? appState.driveFolderUrl
+      : 'https://drive.google.com/drive/my-drive';
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  let driveModalTarget = null;
+  function openDriveVideoModal(target) {
+    driveModalTarget = target || null;
+    const t = getTodayParts();
+    document.getElementById('input-drive-video-url').value = '';
+    document.getElementById('input-drive-video-date').value = (target && target.dateKey) ? target.dateKey : t.key;
+    const menuSel = document.getElementById('select-drive-video-menu');
+    if (target && target.menuName) {
+      const matched = Array.from(menuSel.options).find((o) => target.menuName.startsWith(o.value));
+      if (matched) menuSel.value = matched.value;
+    }
+    document.getElementById('input-drive-video-memo').value = '';
+    document.getElementById('input-drive-folder-url').value = appState.driveFolderUrl || '';
+    document.getElementById('drive-folder-cfg-box').classList.add('hidden');
+    document.getElementById('drive-video-error').classList.add('hidden');
+    document.getElementById('drive-modal-body').scrollTop = 0;
+    document.getElementById('drive-video-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    pushAppHistory('modal:drive');
+  }
+
+  function closeDriveVideoModal(fromPopstate) {
+    document.getElementById('drive-video-modal').classList.remove('open');
+    restoreBodyScrollIfNoModal();
+    if (!fromPopstate && navDepth > 0) { navDepth--; }
+  }
+
+  function saveDriveVideoLink() {
+    const errEl = document.getElementById('drive-video-error');
+    errEl.classList.add('hidden');
+    const rawUrl = document.getElementById('input-drive-video-url').value.trim();
+    const parsed = parseExternalVideoUrl(rawUrl);
+    if (!parsed) {
+      errEl.textContent = 'Googleドライブの動画リンク（https://drive.google.com/file/d/...）またはYouTubeリンクを入力してください。（※フォルダではなく動画ファイルのリンクを貼ってください）';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const dateKey = document.getElementById('input-drive-video-date').value || getTodayParts().key;
+    const menuName = (driveModalTarget && driveModalTarget.menuName)
+      ? driveModalTarget.menuName
+      : document.getElementById('select-drive-video-menu').value;
+    const course = (driveModalTarget && driveModalTarget.course)
+      ? driveModalTarget.course
+      : ((appState.records[dateKey] && appState.records[dateKey].course) || '60');
+    const cDef = getCourseDef(course);
+    const matchedItem = cDef.items.find((it) => it.name === menuName || it.name.startsWith(menuName));
+    const menuId = (driveModalTarget && driveModalTarget.menuId) ? driveModalTarget.menuId : (matchedItem ? matchedItem.id : 'drive_item');
+    const memo = document.getElementById('input-drive-video-memo').value.trim();
+    const nowTs = Date.now();
+    const vid = `drv_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+
+    if (!appState.videosMeta) appState.videosMeta = {};
+    if (appState.deletedVideos) delete appState.deletedVideos[vid];
+    appState.videosMeta[vid] = {
+      id: vid,
+      dateKey,
+      course,
+      menuId,
+      menuName,
+      menuTime: matchedItem ? (matchedItem.time || '') : '',
+      fileName: parsed.externalType === 'gdrive' ? 'Googleドライブ動画' : (parsed.externalType === 'youtube' ? 'YouTube動画' : '外部動画'),
+      mimeType: 'video/external',
+      size: 0,
+      duration: 0,
+      thumbnail: parsed.thumbnail || '',
+      caption: memo,
+      shared: false,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+      cloudSynced: true,
+      chunkCount: 0,
+      externalType: parsed.externalType,
+      externalId: parsed.externalId,
+      externalUrl: parsed.externalUrl,
+      embedUrl: parsed.embedUrl
+    };
+
+    if (activeDateKey === dateKey && draftCourse === course && matchedItem) {
+      if (!draftChecksByCourse[draftCourse]) draftChecksByCourse[draftCourse] = {};
+      draftChecksByCourse[draftCourse][menuId] = true;
+      renderChecklist();
+    }
+
+    rebuildVideoIndex();
+    saveState(appState);
+    closeDriveVideoModal();
+    renderAll();
+    showToast(`🔗 ${parsed.externalType === 'gdrive' ? 'Googleドライブ動画' : '外部動画'}を全端末に保存したよ！`, false);
+  }
+
+  function pickRecorderMimeType() {
+    if (typeof window.MediaRecorder === 'undefined') return '';
+    const candidates = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
+    for (const m of candidates) {
+      try { if (window.MediaRecorder.isTypeSupported(m)) return m; } catch (_) {}
+    }
+    return '';
+  }
+
+  function compressVideoBlob(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      if (typeof window.MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+        reject(new Error('このブラウザは自動軽量化に非対応です'));
+        return;
+      }
+      const mimeType = pickRecorderMimeType();
+      const tempUrl = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.src = tempUrl;
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+
+      let rafId = null;
+      let recorder = null;
+      const cleanup = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {}
+        URL.revokeObjectURL(tempUrl);
+      };
+
+      video.onerror = () => { cleanup(); reject(new Error('動画の読み込みに失敗しました')); };
+      video.onloadedmetadata = async () => {
+        const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        if (dur > 185) {
+          cleanup();
+          reject(new Error('3分以上の長い動画はGoogleドライブ連携がおすすめです'));
+          return;
+        }
+        const vw = video.videoWidth || 720;
+        const vh = video.videoHeight || 406;
+        const maxEdge = 720;
+        const scale = Math.min(1, maxEdge / Math.max(vw, vh));
+        const cw = Math.max(2, Math.round((vw * scale) / 2) * 2);
+        const ch = Math.max(2, Math.round((vh * scale) / 2) * 2);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+
+        const canvasStream = canvas.captureStream(24);
+        const tracks = [...canvasStream.getVideoTracks()];
+        try {
+          if (typeof video.captureStream === 'function') {
+            const vStream = video.captureStream();
+            vStream.getAudioTracks().forEach((t) => tracks.push(t));
+          }
+        } catch (_) {}
+
+        const combined = new MediaStream(tracks);
+        const chunks = [];
+        try {
+          const recOpts = { videoBitsPerSecond: 1300000 };
+          if (mimeType) recOpts.mimeType = mimeType;
+          recorder = new window.MediaRecorder(combined, recOpts);
+        } catch (err) {
+          cleanup();
+          reject(err);
+          return;
+        }
+
+        recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        recorder.onerror = () => { cleanup(); reject(new Error('軽量化中にエラーが発生しました')); };
+        recorder.onstop = () => {
+          const outType = (recorder && recorder.mimeType) || mimeType || 'video/mp4';
+          const outBlob = new Blob(chunks, { type: outType });
+          cleanup();
+          resolve(outBlob);
+        };
+
+        const drawLoop = () => {
+          if (video.ended || video.paused) return;
+          ctx.drawImage(video, 0, 0, cw, ch);
+          if (dur > 0 && typeof onProgress === 'function') {
+            onProgress(Math.min(99, Math.round((video.currentTime / dur) * 100)));
+          }
+          rafId = requestAnimationFrame(drawLoop);
+        };
+
+        video.onended = () => {
+          if (typeof onProgress === 'function') onProgress(100);
+          if (recorder && recorder.state !== 'inactive') recorder.stop();
+        };
+
+        try {
+          recorder.start(500);
+          await video.play();
+          drawLoop();
+        } catch (err) {
+          if (recorder && recorder.state !== 'inactive') { try { recorder.stop(); } catch (_) {} }
+          cleanup();
+          reject(err);
+        }
+      };
+    });
+  }
+
+  async function compressAndUploadVideo(record) {
+    if (!record || !record.id || !record.blob) return false;
+    const vid = record.id;
+    if (videoCompressInFlight.has(vid) || videoUploadInFlight.has(vid)) return false;
+
+    videoCompressInFlight.add(vid);
+    videoCompressProgress[vid] = 1;
+    rebuildVideoIndex();
+    if (activeTab === 'videos') renderVideoLibrary();
+    showToast('⚙️ 35MB超の動画のため、自動で軽量化してからクラウド同期します...', false);
+
+    try {
+      const compressed = await compressVideoBlob(record.blob, (pct) => {
+        videoCompressProgress[vid] = pct;
+        rebuildVideoIndex();
+        if (activeTab === 'videos') renderVideoLibrary();
+      });
+      videoCompressInFlight.delete(vid);
+      delete videoCompressProgress[vid];
+
+      if (!compressed || compressed.size === 0 || compressed.size > VIDEO_CLOUD_MAX_BYTES) {
+        rebuildVideoIndex();
+        if (activeTab === 'videos') renderVideoLibrary();
+        showToast('📁 35MBを超える長い動画のため、「🔗 ドライブ動画を追加」での共有がおすすめです！', false);
+        return false;
+      }
+
+      const cloudRecord = Object.assign({}, record, {
+        blob: compressed,
+        size: compressed.size,
+        mimeType: compressed.type || 'video/mp4'
+      });
+      showToast(`✨ ${formatFileSize(record.size)} → ${formatFileSize(compressed.size)}に軽量化完了！クラウド同期します`, false);
+      return await uploadVideoToCloud(cloudRecord, { notifySuccess: true });
+    } catch (err) {
+      videoCompressInFlight.delete(vid);
+      delete videoCompressProgress[vid];
+      rebuildVideoIndex();
+      if (activeTab === 'videos') renderVideoLibrary();
+      showToast(`📁 自動軽量化できない動画のため、「🔗 ドライブ動画を追加」をご利用ください`, false);
+      return false;
+    }
   }
 
   function triggerVideoUpload(target, useCamera) {
@@ -1673,7 +2016,11 @@
       renderAll();
       if (syncConfig.enabled) {
         if ((record.size || 0) > VIDEO_CLOUD_MAX_BYTES) {
-          showToast('🎬 端末に保存しました（35MB超のためこの端末のみ・30秒以内だと全端末で共有できます）', false);
+          if ((record.duration || 0) > 185) {
+            showToast('🎬 端末に保存しました！3分以上の長い動画は「🔗 ドライブ動画を追加」で全端末共有できます', false);
+          } else {
+            compressAndUploadVideo(record);
+          }
         } else {
           showToast(`🎬 保存しました！ほかの端末からも見れるようクラウド同期中...`, false);
           uploadVideoToCloud(record, { notifySuccess: true });
@@ -1698,7 +2045,7 @@
     const local = await getVideoFull(videoId);
     if (local && local.blob) return local;
     const meta = videoIndex.find((v) => v.id === videoId) || (appState.videosMeta && appState.videosMeta[videoId]);
-    if (meta && meta.cloudSynced) {
+    if (meta && meta.cloudSynced && !meta.externalUrl) {
       return await downloadVideoFromCloud(videoId, onProgress);
     }
     return null;
@@ -1718,11 +2065,21 @@
     delBtn.textContent = '消す';
 
     const vEl = document.getElementById('player-video-el');
+    const iframeEl = document.getElementById('player-iframe-el');
+    const speedBar = document.getElementById('player-speed-bar');
+    const extBar = document.getElementById('player-ext-bar');
+    const extLinkBtn = document.getElementById('btn-player-open-ext');
+    const extHint = document.getElementById('player-ext-hint');
+    const dlBtn = document.getElementById('btn-player-download');
+
     vEl.playbackRate = 1;
     document.querySelectorAll('.speed-btn').forEach((b) => b.classList.toggle('active', b.dataset.speed === '1'));
 
+    const sizeOrType = info.externalType === 'gdrive'
+      ? 'Googleドライブ'
+      : (info.externalType === 'youtube' ? 'YouTube' : formatFileSize(info.size));
     document.getElementById('player-title').textContent = `🎬 ${info.menuName}`;
-    document.getElementById('player-subtitle').textContent = `${formatDateJP(info.dateKey)} ・ ${getCourseDef(info.course).name} ・ ${formatFileSize(info.size)}`;
+    document.getElementById('player-subtitle').textContent = `${formatDateJP(info.dateKey)} ・ ${getCourseDef(info.course).name} ・ ${sizeOrType}`;
     document.getElementById('player-trainer-note').value = info.caption || '';
     document.getElementById('player-note-saved').textContent = '';
     updatePlayerSharedBtn(Boolean(info.shared));
@@ -1732,6 +2089,39 @@
     document.body.style.overflow = 'hidden';
     pushAppHistory('modal:player');
 
+    // Case A: Embedded Google Drive / YouTube video
+    if (info.externalUrl && info.embedUrl) {
+      setPlayerLoading(false);
+      vEl.classList.add('hidden');
+      iframeEl.classList.remove('hidden');
+      iframeEl.src = info.embedUrl;
+      speedBar.classList.add('hidden');
+      extBar.classList.remove('hidden');
+      extLinkBtn.href = info.externalUrl;
+      extLinkBtn.textContent = info.externalType === 'youtube' ? '▶ YouTubeアプリ／別画面で開く' : '📂 Googleドライブアプリ／別画面で開く';
+      extHint.textContent = info.externalType === 'youtube'
+        ? '▶ YouTube動画は容量無制限で全端末から見られます（右下の⚙からスロー再生もOK）。'
+        : '📁 Googleドライブ動画は容量無制限で全端末から見られます（右下の⚙からスロー再生もOK／表示されない時はドライブ側で「リンクを知っている全員」を閲覧可にしてください）。';
+      dlBtn.textContent = '📂 元リンクを開く';
+      return;
+    }
+
+    // Normal HTML5 <video> mode
+    iframeEl.classList.add('hidden');
+    iframeEl.src = 'about:blank';
+    vEl.classList.remove('hidden');
+    speedBar.classList.remove('hidden');
+    extBar.classList.add('hidden');
+    dlBtn.textContent = '⬇ 動画保存(DL)';
+
+    // Case B: Direct external MP4/MOV URL
+    if (info.externalUrl && info.externalType === 'direct') {
+      setPlayerLoading(false);
+      vEl.src = info.externalUrl;
+      return;
+    }
+
+    // Case C: Local IndexedDB blob
     if (local && local.blob) {
       setPlayerLoading(false);
       activePlayerObjectUrl = URL.createObjectURL(local.blob);
@@ -1739,6 +2129,7 @@
       return;
     }
 
+    // Case D: Firebase RTDB chunked cloud video
     if (info.cloudSynced) {
       setPlayerLoading(true, '☁️ クラウドから動画を読み込み中... 0%');
       try {
@@ -1769,7 +2160,10 @@
   function cleanupPlayer() {
     setPlayerLoading(false);
     const vEl = document.getElementById('player-video-el');
+    const iframeEl = document.getElementById('player-iframe-el');
     try { vEl.pause(); vEl.removeAttribute('src'); vEl.load(); } catch (_) {}
+    if (iframeEl) { iframeEl.src = 'about:blank'; iframeEl.classList.add('hidden'); }
+    if (vEl) vEl.classList.remove('hidden');
     if (activePlayerObjectUrl) { URL.revokeObjectURL(activePlayerObjectUrl); activePlayerObjectUrl = null; }
   }
 
@@ -1793,10 +2187,16 @@
     if (dayRec && dayRec.lifting > 0) lines.push(`この日のリフティング最高：${dayRec.lifting}回`);
     if (v.caption) lines.push(`コメント：${v.caption}`);
     else if (dayRec && dayRec.memo) lines.push(`メモ：${dayRec.memo}`);
+    if (v.externalUrl) lines.push(`動画リンク：${v.externalUrl}`);
     return lines.join('\n');
   }
 
   async function downloadVideoById(videoId) {
+    const meta = videoIndex.find((v) => v.id === videoId);
+    if (meta && meta.externalUrl) {
+      window.open(meta.externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     showToast('⬇ 動画を準備しています...', false);
     const full = await ensureVideoFull(videoId);
     if (!full || !full.blob) { showToast('動画を読み込めませんでした', false); return; }
@@ -1809,6 +2209,24 @@
   }
 
   async function shareVideoById(videoId) {
+    const meta = videoIndex.find((v) => v.id === videoId);
+    if (meta && meta.externalUrl) {
+      const text = buildShareTextForVideo(meta);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: `あおいくん自主練：${meta.menuName}`, text, url: meta.externalUrl });
+          await updateVideoMeta(videoId, { shared: true });
+          if (activePlayerVideoId === videoId) updatePlayerSharedBtn(true);
+          renderAll();
+          showToast('✅ 動画リンクを共有したよ！', false);
+          return;
+        } catch (err) { if (err && err.name === 'AbortError') return; }
+      }
+      await copyText(text);
+      showToast('📋 動画リンクと紹介文をコピーしたよ！', false);
+      return;
+    }
+
     showToast('📤 共有用の動画を準備しています...', false);
     const full = await ensureVideoFull(videoId);
     if (!full || !full.blob) { showToast('動画を読み込めませんでした', false); return; }
@@ -1831,7 +2249,7 @@
 
   // ==================== DAY MODAL ====================
   function restoreBodyScrollIfNoModal() {
-    const anyOpen = ['day-modal', 'player-modal', 'goal-modal', 'settings-modal'].some((id) => document.getElementById(id).classList.contains('open'));
+    const anyOpen = ['day-modal', 'player-modal', 'goal-modal', 'settings-modal', 'drive-video-modal'].some((id) => document.getElementById(id).classList.contains('open'));
     if (!anyOpen) document.body.style.overflow = '';
   }
 
@@ -2099,11 +2517,13 @@
           <button type="button" class="menu-v-btn timer ${isTiming ? 'active' : ''}" data-act="timer">⏱ ${isTiming ? '計測中' : `${item.minutes}分タイマー`}</button>
           <button type="button" class="menu-v-btn camera" data-act="cam">📹 カメラ</button>
           <button type="button" class="menu-v-btn" data-act="pick">🎬 動画アップ</button>
+          <button type="button" class="menu-v-btn drive" data-act="drive">🔗 ドライブ</button>
         </div>
       `;
       bar.querySelector('[data-act="timer"]').addEventListener('click', (e) => { e.stopPropagation(); startMenuTimer(draftCourse, item.id, item.name, item.minutes); });
       bar.querySelector('[data-act="cam"]').addEventListener('click', (e) => { e.stopPropagation(); triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, true); });
       bar.querySelector('[data-act="pick"]').addEventListener('click', (e) => { e.stopPropagation(); triggerVideoUpload({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }, false); });
+      bar.querySelector('[data-act="drive"]').addEventListener('click', (e) => { e.stopPropagation(); openDriveVideoModal({ dateKey: activeDateKey, course: draftCourse, menuId: item.id, menuName: item.name, menuTime: item.time }); });
 
       if (menuVideos.length) {
         const chips = document.createElement('div');
@@ -2111,11 +2531,14 @@
         menuVideos.forEach((v, idx) => {
           const ch = document.createElement('button');
           ch.type = 'button'; ch.className = 'menu-video-chip';
+          const chipMeta = v.externalType === 'gdrive'
+            ? '📁 ドライブ'
+            : (v.externalType === 'youtube' ? '▶ YouTube' : (formatDuration(v.duration) || formatFileSize(v.size)));
           ch.innerHTML = `
-            <div class="chip-thumb">${v.thumbnail ? `<img src="${v.thumbnail}" alt="" />` : '▶'}</div>
+            <div class="chip-thumb">${v.thumbnail ? `<img src="${v.thumbnail}" alt="" onerror="this.style.display='none'" />` : '▶'}</div>
             <div class="chip-info">
               <span class="chip-title">▶ 動画${menuVideos.length > 1 ? ` #${idx + 1}` : ''}を見る</span>
-              <span class="chip-sub">${formatDuration(v.duration) || formatFileSize(v.size)} ${v.shared ? '・✅共有済' : '・未共有'}</span>
+              <span class="chip-sub">${chipMeta} ${v.shared ? '・✅共有済' : '・未共有'}</span>
             </div>
           `;
           ch.addEventListener('click', (e) => { e.stopPropagation(); openVideoPlayer(v.id); });
@@ -2538,7 +2961,30 @@
   document.getElementById('video-camera-input').addEventListener('change', (e) => { if (e.target.files[0]) handleVideoSelected(e.target.files[0]); });
   document.getElementById('video-share-filter').addEventListener('change', (e) => { libShareFilter = e.target.value; renderVideoLibrary(); });
   document.getElementById('video-period-filter').addEventListener('change', (e) => { libPeriodFilter = e.target.value; renderVideoLibrary(); });
+  document.getElementById('btn-add-drive-video').addEventListener('click', () => openDriveVideoModal(null));
+  document.getElementById('btn-open-drive-folder').addEventListener('click', openDriveFolder);
   document.getElementById('btn-quick-add-video-today').addEventListener('click', () => openDayModal(getTodayParts().key));
+
+  // Google Drive / YouTube video modal controls
+  document.getElementById('btn-close-drive-modal').addEventListener('click', () => closeDriveVideoModal());
+  document.getElementById('btn-back-drive-modal').addEventListener('click', () => closeDriveVideoModal());
+  document.getElementById('btn-save-drive-video').addEventListener('click', saveDriveVideoLink);
+  document.getElementById('btn-drive-modal-open-folder').addEventListener('click', openDriveFolder);
+  document.getElementById('btn-drive-toggle-folder-cfg').addEventListener('click', () => {
+    document.getElementById('drive-folder-cfg-box').classList.toggle('hidden');
+  });
+  document.getElementById('btn-save-drive-folder-url').addEventListener('click', () => {
+    const val = document.getElementById('input-drive-folder-url').value.trim();
+    if (val && !/^https?:\/\/drive\.google\.com\//i.test(val)) {
+      showToast('GoogleドライブのURL（https://drive.google.com/...）を入力してください', false);
+      return;
+    }
+    appState.driveFolderUrl = val;
+    appState.driveFolderUpdatedAt = Date.now();
+    saveState(appState);
+    document.getElementById('drive-folder-cfg-box').classList.add('hidden');
+    showToast(val ? '📂 専用フォルダURLを全端末に保存したよ！' : 'フォルダURLをクリアしました', false);
+  });
   document.getElementById('btn-copy-trainer-summary').addEventListener('click', async () => {
     const list = getFilteredVideos();
     if (!list.length) { showToast('コピーする動画がまだありません', false); return; }
@@ -2759,19 +3205,21 @@
     launchConfetti('normal');
   });
 
-  ['day-modal', 'goal-modal', 'player-modal', 'settings-modal'].forEach((id) => {
+  ['day-modal', 'goal-modal', 'player-modal', 'settings-modal', 'drive-video-modal'].forEach((id) => {
     document.getElementById(id).addEventListener('click', (e) => {
       if (e.target.id !== id) return;
       if (id === 'day-modal') closeDayModal();
       else if (id === 'goal-modal') closeGoal();
       else if (id === 'player-modal') closeVideoPlayer();
       else if (id === 'settings-modal') closeSettings();
+      else if (id === 'drive-video-modal') closeDriveVideoModal();
     });
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (document.getElementById('player-modal').classList.contains('open')) closeVideoPlayer();
+    if (document.getElementById('drive-video-modal').classList.contains('open')) closeDriveVideoModal();
+    else if (document.getElementById('player-modal').classList.contains('open')) closeVideoPlayer();
     else if (document.getElementById('settings-modal').classList.contains('open')) closeSettings();
     else if (document.getElementById('day-modal').classList.contains('open')) closeDayModal();
     else if (document.getElementById('goal-modal').classList.contains('open')) closeGoal();
@@ -3080,6 +3528,19 @@
     });
     if (videoMetaChanged) rebuildVideoIndex();
 
+    // 5. Shared Google Drive folder URL merge
+    const rDriveTs = Number(remoteObj.driveFolderUpdatedAt) || 0;
+    const lDriveTs = Number(appState.driveFolderUpdatedAt) || 0;
+    if (typeof remoteObj.driveFolderUrl === 'string' && rDriveTs > lDriveTs) {
+      if (appState.driveFolderUrl !== remoteObj.driveFolderUrl) {
+        appState.driveFolderUrl = remoteObj.driveFolderUrl;
+        localChanged = true;
+      }
+      appState.driveFolderUpdatedAt = rDriveTs;
+    } else if (lDriveTs > rDriveTs && appState.driveFolderUrl) {
+      remoteNeedsUpdate = true;
+    }
+
     return { localChanged, remoteNeedsUpdate };
   }
 
@@ -3095,7 +3556,9 @@
       courses: appState.courses,
       coursesUpdatedAt: appState.coursesUpdatedAt || SEED_TIMESTAMP,
       videosMeta: appState.videosMeta || {},
-      deletedVideos: appState.deletedVideos || {}
+      deletedVideos: appState.deletedVideos || {},
+      driveFolderUrl: appState.driveFolderUrl || '',
+      driveFolderUpdatedAt: appState.driveFolderUpdatedAt || 0
     };
   }
 
