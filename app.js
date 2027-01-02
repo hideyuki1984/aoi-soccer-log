@@ -226,6 +226,8 @@
       goalMeta: {},
       courses: clone(DEFAULT_COURSES),
       coursesUpdatedAt: SEED_TIMESTAMP,
+      videosMeta: {},
+      deletedVideos: {},
       settings: { ...DEFAULT_SETTINGS },
       historySeededV1: false
     };
@@ -262,6 +264,17 @@
               if (rec) state.records[k] = rec;
             });
           }
+          if (parsed.videosMeta && typeof parsed.videosMeta === 'object') {
+            Object.keys(parsed.videosMeta).forEach((vid) => {
+              const vm = parsed.videosMeta[vid];
+              if (vm && typeof vm === 'object' && vm.id) state.videosMeta[vid] = Object.assign({}, vm);
+            });
+          }
+          if (parsed.deletedVideos && typeof parsed.deletedVideos === 'object') {
+            Object.keys(parsed.deletedVideos).forEach((vid) => {
+              if (Number(parsed.deletedVideos[vid]) > 0) state.deletedVideos[vid] = Number(parsed.deletedVideos[vid]);
+            });
+          }
           state.historySeededV1 = Boolean(parsed.historySeededV1 || Object.keys(state.records).length > 0);
         }
       }
@@ -292,10 +305,15 @@
     }
   }
 
-  // ==================== INDEXEDDB VIDEO STORAGE ====================
+  // ==================== INDEXEDDB VIDEO STORAGE + CLOUD VIDEO INDEX ====================
+  const VIDEO_CLOUD_MAX_BYTES = 35 * 1024 * 1024;
+  const VIDEO_CHUNK_BYTES = 750 * 1024;
   let videoDbPromise = null;
   let idbAvailable = true;
   const memoryVideoMap = new Map();
+  const localVideoMetaMap = new Map();
+  const videoUploadInFlight = new Set();
+  const videoUploadProgress = {};
   let videoIndex = [];
 
   function openVideoDb() {
@@ -323,28 +341,76 @@
     id: r.id, dateKey: r.dateKey, course: r.course, menuId: r.menuId, menuName: r.menuName,
     menuTime: r.menuTime || '', fileName: r.fileName, mimeType: r.mimeType, size: r.size || 0,
     duration: r.duration || 0, thumbnail: r.thumbnail || '', caption: r.caption || '',
-    shared: Boolean(r.shared), createdAt: r.createdAt || Date.now()
+    shared: Boolean(r.shared), createdAt: r.createdAt || Date.now(), updatedAt: r.updatedAt || r.createdAt || Date.now()
   });
+
+  function rebuildVideoIndex() {
+    const merged = new Map();
+    const deletedMap = (typeof appState !== 'undefined' && appState && appState.deletedVideos) ? appState.deletedVideos : {};
+    const cloudMap = (typeof appState !== 'undefined' && appState && appState.videosMeta) ? appState.videosMeta : {};
+
+    localVideoMetaMap.forEach((v, id) => {
+      const delTs = Number(deletedMap[id]) || 0;
+      if (delTs > (Number(v.updatedAt || v.createdAt) || 0)) return;
+      merged.set(id, Object.assign({}, v, {
+        hasLocalBlob: true,
+        cloudSynced: false,
+        chunkCount: 0
+      }));
+    });
+
+    Object.keys(cloudMap).forEach((id) => {
+      const cm = cloudMap[id];
+      if (!cm || typeof cm !== 'object' || !cm.id) return;
+      const delTs = Number(deletedMap[id]) || 0;
+      if (delTs > (Number(cm.updatedAt || cm.createdAt) || 0)) return;
+      const existing = merged.get(id);
+      if (existing) {
+        const useCloudText = (Number(cm.updatedAt) || 0) >= (Number(existing.updatedAt) || 0);
+        merged.set(id, Object.assign({}, existing, {
+          caption: useCloudText ? (cm.caption || '') : existing.caption,
+          shared: useCloudText ? Boolean(cm.shared) : existing.shared,
+          thumbnail: existing.thumbnail || cm.thumbnail || '',
+          cloudSynced: Boolean(cm.cloudSynced),
+          chunkCount: Number(cm.chunkCount) || 0,
+          updatedAt: Math.max(Number(existing.updatedAt) || 0, Number(cm.updatedAt) || 0)
+        }));
+      } else if (cm.cloudSynced) {
+        merged.set(id, Object.assign({}, stripBlob(cm), {
+          hasLocalBlob: false,
+          cloudSynced: true,
+          chunkCount: Number(cm.chunkCount) || 0
+        }));
+      }
+    });
+
+    const items = Array.from(merged.values()).map((v) => Object.assign({}, v, {
+      uploading: videoUploadInFlight.has(v.id),
+      uploadPct: videoUploadProgress[v.id] || 0
+    }));
+    items.sort((a, b) => b.dateKey !== a.dateKey ? b.dateKey.localeCompare(a.dateKey) : (b.createdAt || 0) - (a.createdAt || 0));
+    videoIndex = items;
+    return videoIndex;
+  }
 
   async function loadVideoIndex() {
     const db = await openVideoDb();
-    if (!db) { videoIndex = Array.from(memoryVideoMap.values()).map(stripBlob).sort((a, b) => b.createdAt - a.createdAt); return videoIndex; }
+    localVideoMetaMap.clear();
+    if (!db) {
+      memoryVideoMap.forEach((rec) => { const s = stripBlob(rec); localVideoMetaMap.set(s.id, s); });
+      return rebuildVideoIndex();
+    }
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(VIDEO_STORE_NAME, 'readonly');
-        const items = [];
         const req = tx.objectStore(VIDEO_STORE_NAME).openCursor();
         req.onsuccess = (e) => {
           const c = e.target.result;
-          if (c) { items.push(stripBlob(c.value)); c.continue(); }
-          else {
-            items.sort((a, b) => b.dateKey !== a.dateKey ? b.dateKey.localeCompare(a.dateKey) : b.createdAt - a.createdAt);
-            videoIndex = items;
-            resolve(videoIndex);
-          }
+          if (c) { const s = stripBlob(c.value); localVideoMetaMap.set(s.id, s); c.continue(); }
+          else { resolve(rebuildVideoIndex()); }
         };
-        req.onerror = () => resolve(videoIndex);
-      } catch (_) { resolve(videoIndex); }
+        req.onerror = () => resolve(rebuildVideoIndex());
+      } catch (_) { resolve(rebuildVideoIndex()); }
     });
   }
 
@@ -371,14 +437,21 @@
   }
 
   async function updateVideoMeta(id, patch) {
+    const nowTs = Date.now();
     const full = await getVideoFull(id);
-    if (!full) return null;
-    const updated = Object.assign({}, full, patch);
-    await putVideoRecord(updated);
-    return stripBlob(updated);
+    if (full) {
+      const updated = Object.assign({}, full, patch, { updatedAt: nowTs });
+      await putVideoRecord(updated);
+    }
+    if (appState && appState.videosMeta && appState.videosMeta[id]) {
+      appState.videosMeta[id] = Object.assign({}, appState.videosMeta[id], patch, { updatedAt: nowTs });
+      saveState(appState);
+    }
+    rebuildVideoIndex();
+    return videoIndex.find((v) => v.id === id) || null;
   }
 
-  async function deleteVideoRecord(id) {
+  async function deleteLocalVideoOnly(id) {
     const db = await openVideoDb();
     if (!db) { memoryVideoMap.delete(id); await loadVideoIndex(); return; }
     return new Promise((resolve) => {
@@ -387,6 +460,20 @@
       tx.oncomplete = async () => { await loadVideoIndex(); resolve(); };
       tx.onerror = () => resolve();
     });
+  }
+
+  async function deleteVideoRecord(id) {
+    await deleteLocalVideoOnly(id);
+    if (appState) {
+      if (appState.videosMeta) delete appState.videosMeta[id];
+      if (!appState.deletedVideos) appState.deletedVideos = {};
+      appState.deletedVideos[id] = Date.now();
+      saveState(appState);
+    }
+    if (typeof deleteVideoFromCloud === 'function') {
+      deleteVideoFromCloud(id);
+    }
+    rebuildVideoIndex();
   }
 
   function extractVideoPreview(file) {
@@ -682,8 +769,16 @@
 
   function renderTimerBar() {
     const bar = document.getElementById('timer-float-bar');
-    if (!timerState.itemId) { bar.classList.add('hidden'); return; }
+    const modalDock = document.getElementById('modal-timer-dock');
+
+    if (!timerState.itemId) {
+      bar.classList.add('hidden');
+      if (modalDock) modalDock.classList.add('hidden');
+      return;
+    }
+
     bar.classList.remove('hidden');
+    if (modalDock) modalDock.classList.remove('hidden');
 
     const isPrep = timerState.phase === 'prep';
     const endSecSetting = Number(appState.settings.endCountdownSec) || 0;
@@ -692,22 +787,54 @@
     bar.classList.toggle('is-prep', isPrep);
     bar.classList.toggle('is-ending', isEnding);
 
+    let titleText, clockText, badgeText;
     if (isPrep) {
-      document.getElementById('timer-float-name').textContent = `🔥 じゅんび！ ${timerState.name}`;
-      document.getElementById('timer-float-clock').textContent = `スタートまで ${Math.max(1, timerState.prepRemainingSec)} 秒`;
+      titleText = `🔥 じゅんび！ ${timerState.name}`;
+      clockText = `スタートまで ${Math.max(1, timerState.prepRemainingSec)} 秒`;
+      badgeText = 'じゅんび中';
     } else if (isEnding) {
-      document.getElementById('timer-float-name').textContent = `⚡ ラストスパート！ ${timerState.name}`;
-      document.getElementById('timer-float-clock').textContent = `あと ${timerState.remainingSec} 秒！`;
+      titleText = `⚡ ラストスパート！ ${timerState.name}`;
+      clockText = `あと ${timerState.remainingSec} 秒！`;
+      badgeText = 'もうすぐ終了！';
     } else {
-      document.getElementById('timer-float-name').textContent = `⏱ ${timerState.name}`;
-      document.getElementById('timer-float-clock').textContent = formatMMSS(timerState.remainingSec);
+      titleText = `⏱ ${timerState.name}`;
+      clockText = formatMMSS(timerState.remainingSec);
+      badgeText = timerState.running ? 'れんしゅう中' : 'いちじ停止中';
     }
 
+    document.getElementById('timer-float-name').textContent = titleText;
+    document.getElementById('timer-float-clock').textContent = clockText;
     document.getElementById('btn-timer-skip-prep').classList.toggle('hidden', !isPrep);
     document.getElementById('btn-timer-plus1').classList.toggle('hidden', isPrep);
     document.getElementById('btn-timer-finish').classList.toggle('hidden', isPrep);
     document.getElementById('btn-timer-pause').textContent = timerState.running ? 'いちじ停止' : 'さいかい';
     document.getElementById('timer-float-dot').classList.toggle('paused', !timerState.running);
+
+    if (modalDock) {
+      modalDock.classList.toggle('is-prep', isPrep);
+      modalDock.classList.toggle('is-ending', isEnding);
+      document.getElementById('modal-timer-name').textContent = titleText;
+      document.getElementById('modal-timer-clock').textContent = clockText;
+      document.getElementById('modal-timer-badge').textContent = badgeText;
+      document.getElementById('modal-timer-dot').classList.toggle('paused', !timerState.running);
+      document.getElementById('btn-modal-timer-skip-prep').classList.toggle('hidden', !isPrep);
+      document.getElementById('btn-modal-timer-plus1').classList.toggle('hidden', isPrep);
+      document.getElementById('btn-modal-timer-finish').classList.toggle('hidden', isPrep);
+      document.getElementById('btn-modal-timer-pause').textContent = timerState.running ? 'いちじ停止' : 'さいかい';
+
+      const fillEl = document.getElementById('modal-timer-progress-fill');
+      if (fillEl) {
+        let pct = 100;
+        if (isPrep) {
+          const prepMax = Math.max(1, Number(appState.settings.prepCountdownSec) || 3);
+          pct = Math.max(0, Math.min(100, (timerState.prepRemainingSec / prepMax) * 100));
+        } else {
+          const tot = Math.max(1, timerState.totalSec || 60);
+          pct = Math.max(0, Math.min(100, (timerState.remainingSec / tot) * 100));
+        }
+        fillEl.style.width = `${pct.toFixed(1)}%`;
+      }
+    }
   }
 
   function stopTimer() {
@@ -1449,6 +1576,18 @@
     filtered.forEach((v) => {
       const dayRec = appState.records[v.dateKey];
       const dur = formatDuration(v.duration);
+      const isTooLarge = (v.size || 0) > VIDEO_CLOUD_MAX_BYTES;
+      let cloudTagHtml = '';
+      if (v.uploading) {
+        cloudTagHtml = `<span class="thumb-cloud-tag uploading">⏳ クラウド同期中 ${v.uploadPct || 0}%</span>`;
+      } else if (v.cloudSynced) {
+        cloudTagHtml = `<span class="thumb-cloud-tag synced">☁️ 全端末で見れる</span>`;
+      } else if (isTooLarge) {
+        cloudTagHtml = `<span class="thumb-cloud-tag local">📱 端末のみ(35MB超)</span>`;
+      } else if (v.hasLocalBlob) {
+        cloudTagHtml = `<span class="thumb-cloud-tag local">📱 同期待ち</span>`;
+      }
+
       const card = document.createElement('article');
       card.className = 'video-card';
       card.innerHTML = `
@@ -1456,6 +1595,7 @@
           ${v.thumbnail ? `<img class="video-thumb-img" src="${v.thumbnail}" alt="" />` : `<div style="color:#dcfce7;font-size:38px;">🎬</div>`}
           <div class="video-play-overlay"><div class="play-circle">▶</div></div>
           <span class="thumb-shared-tag ${v.shared ? 'done' : 'pending'}">${v.shared ? '✅ 共有済み' : '🟡 未共有'}</span>
+          ${cloudTagHtml}
           ${dur ? `<span class="thumb-duration tabular">${dur}</span>` : ''}
         </div>
         <div class="video-card-body">
@@ -1470,7 +1610,9 @@
             <button class="v-action-btn primary" type="button" data-act="play">▶ 再生・スロー</button>
             <button class="v-action-btn share" type="button" data-act="share">📤 共有</button>
             <button class="v-action-btn" type="button" data-act="download">⬇ 保存</button>
-            <button class="v-action-btn ${v.shared ? 'shared-on' : ''}" type="button" data-act="toggle">${v.shared ? '✅ 共有済' : '⬜ 未共有'}</button>
+            ${(!v.cloudSynced && v.hasLocalBlob && !isTooLarge && !v.uploading)
+              ? `<button class="v-action-btn" type="button" data-act="cloudsync">☁️ 同期</button>`
+              : `<button class="v-action-btn ${v.shared ? 'shared-on' : ''}" type="button" data-act="toggle">${v.shared ? '✅ 共有済' : '⬜ 未共有'}</button>`}
           </div>
         </div>
       `;
@@ -1478,11 +1620,21 @@
       card.querySelector('[data-act="play"]').addEventListener('click', () => openVideoPlayer(v.id));
       card.querySelector('[data-act="share"]').addEventListener('click', () => shareVideoById(v.id));
       card.querySelector('[data-act="download"]').addEventListener('click', () => downloadVideoById(v.id));
-      card.querySelector('[data-act="toggle"]').addEventListener('click', async () => {
-        await updateVideoMeta(v.id, { shared: !v.shared });
-        renderAll();
-        showToast(!v.shared ? '✅ 共有済みにしたよ！' : '未共有にもどしました', false);
-      });
+      const csBtn = card.querySelector('[data-act="cloudsync"]');
+      if (csBtn) {
+        csBtn.addEventListener('click', async () => {
+          const full = await getVideoFull(v.id);
+          if (full && full.blob) uploadVideoToCloud(full, { notifySuccess: true });
+        });
+      }
+      const togBtn = card.querySelector('[data-act="toggle"]');
+      if (togBtn) {
+        togBtn.addEventListener('click', async () => {
+          await updateVideoMeta(v.id, { shared: !v.shared });
+          renderAll();
+          showToast(!v.shared ? '✅ 共有済みにしたよ！' : '未共有にもどしました', false);
+        });
+      }
       grid.appendChild(card);
     });
     gridWrap.innerHTML = '';
@@ -1503,29 +1655,61 @@
     showToast(`🎬 「${target.menuName}」の動画を読み込み中...`, false);
     try {
       const preview = await extractVideoPreview(file);
-      await putVideoRecord({
-        id: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      const nowTs = Date.now();
+      const record = {
+        id: `vid_${nowTs}_${Math.random().toString(36).slice(2, 8)}`,
         dateKey: target.dateKey, course: target.course, menuId: target.menuId,
         menuName: target.menuName, menuTime: target.menuTime || '',
         fileName: file.name || `${target.menuName}.mp4`, mimeType: file.type || 'video/mp4',
         size: file.size || 0, duration: preview.duration || 0, thumbnail: preview.thumbnail || '',
-        caption: '', shared: false, createdAt: Date.now(), blob: file
-      });
+        caption: '', shared: false, createdAt: nowTs, updatedAt: nowTs, blob: file
+      };
+      await putVideoRecord(record);
       if (activeDateKey === target.dateKey && draftCourse === target.course) {
         if (!draftChecksByCourse[draftCourse]) draftChecksByCourse[draftCourse] = {};
         draftChecksByCourse[draftCourse][target.menuId] = true;
         renderChecklist();
       }
       renderAll();
-      showToast(`🎬 「${target.menuName}」の動画を保存したよ！`, false);
+      if (syncConfig.enabled) {
+        if ((record.size || 0) > VIDEO_CLOUD_MAX_BYTES) {
+          showToast('🎬 端末に保存しました（35MB超のためこの端末のみ・30秒以内だと全端末で共有できます）', false);
+        } else {
+          showToast(`🎬 保存しました！ほかの端末からも見れるようクラウド同期中...`, false);
+          uploadVideoToCloud(record, { notifySuccess: true });
+        }
+      } else {
+        showToast(`🎬 「${target.menuName}」の動画を保存したよ！`, false);
+      }
     } catch (_) {
       showToast('動画の保存に失敗しました', false);
     }
   }
 
+  function setPlayerLoading(show, text) {
+    const ov = document.getElementById('player-loading-overlay');
+    const tx = document.getElementById('player-loading-text');
+    if (!ov) return;
+    ov.classList.toggle('hidden', !show);
+    if (tx && text) tx.textContent = text;
+  }
+
+  async function ensureVideoFull(videoId, onProgress) {
+    const local = await getVideoFull(videoId);
+    if (local && local.blob) return local;
+    const meta = videoIndex.find((v) => v.id === videoId) || (appState.videosMeta && appState.videosMeta[videoId]);
+    if (meta && meta.cloudSynced) {
+      return await downloadVideoFromCloud(videoId, onProgress);
+    }
+    return null;
+  }
+
   async function openVideoPlayer(videoId) {
-    const full = await getVideoFull(videoId);
-    if (!full || !full.blob) { showToast('動画が見つかりませんでした', false); return; }
+    const meta = videoIndex.find((v) => v.id === videoId);
+    const local = await getVideoFull(videoId);
+    const info = local || meta;
+    if (!info) { showToast('動画が見つかりませんでした', false); return; }
+
     cleanupPlayer();
     activePlayerVideoId = videoId;
     playerDeletePending = false;
@@ -1533,25 +1717,57 @@
     delBtn.classList.remove('confirming');
     delBtn.textContent = '消す';
 
-    activePlayerObjectUrl = URL.createObjectURL(full.blob);
     const vEl = document.getElementById('player-video-el');
-    vEl.src = activePlayerObjectUrl;
     vEl.playbackRate = 1;
     document.querySelectorAll('.speed-btn').forEach((b) => b.classList.toggle('active', b.dataset.speed === '1'));
 
-    document.getElementById('player-title').textContent = `🎬 ${full.menuName}`;
-    document.getElementById('player-subtitle').textContent = `${formatDateJP(full.dateKey)} ・ ${getCourseDef(full.course).name} ・ ${formatFileSize(full.size)}`;
-    document.getElementById('player-trainer-note').value = full.caption || '';
+    document.getElementById('player-title').textContent = `🎬 ${info.menuName}`;
+    document.getElementById('player-subtitle').textContent = `${formatDateJP(info.dateKey)} ・ ${getCourseDef(info.course).name} ・ ${formatFileSize(info.size)}`;
+    document.getElementById('player-trainer-note').value = info.caption || '';
     document.getElementById('player-note-saved').textContent = '';
-    updatePlayerSharedBtn(Boolean(full.shared));
+    updatePlayerSharedBtn(Boolean(info.shared));
 
     document.getElementById('player-modal-body').scrollTop = 0;
     document.getElementById('player-modal').classList.add('open');
     document.body.style.overflow = 'hidden';
     pushAppHistory('modal:player');
+
+    if (local && local.blob) {
+      setPlayerLoading(false);
+      activePlayerObjectUrl = URL.createObjectURL(local.blob);
+      vEl.src = activePlayerObjectUrl;
+      return;
+    }
+
+    if (info.cloudSynced) {
+      setPlayerLoading(true, '☁️ クラウドから動画を読み込み中... 0%');
+      try {
+        const downloaded = await downloadVideoFromCloud(videoId, (pct) => {
+          if (activePlayerVideoId === videoId) {
+            setPlayerLoading(true, `☁️ クラウドから動画を読み込み中... ${pct}%`);
+          }
+        });
+        if (activePlayerVideoId !== videoId) return;
+        if (downloaded && downloaded.blob) {
+          setPlayerLoading(false);
+          activePlayerObjectUrl = URL.createObjectURL(downloaded.blob);
+          vEl.src = activePlayerObjectUrl;
+          renderAll();
+        } else {
+          setPlayerLoading(true, '⚠️ クラウドから動画を読み込めませんでした');
+        }
+      } catch (err) {
+        if (activePlayerVideoId === videoId) {
+          setPlayerLoading(true, `⚠️ 読み込みエラー：${err && err.message ? err.message : '電波の良いところで再試行してください'}`);
+        }
+      }
+    } else {
+      setPlayerLoading(true, '📱 この動画は撮影した端末にのみ保存されています');
+    }
   }
 
   function cleanupPlayer() {
+    setPlayerLoading(false);
     const vEl = document.getElementById('player-video-el');
     try { vEl.pause(); vEl.removeAttribute('src'); vEl.load(); } catch (_) {}
     if (activePlayerObjectUrl) { URL.revokeObjectURL(activePlayerObjectUrl); activePlayerObjectUrl = null; }
@@ -1581,8 +1797,9 @@
   }
 
   async function downloadVideoById(videoId) {
-    const full = await getVideoFull(videoId);
-    if (!full || !full.blob) return;
+    showToast('⬇ 動画を準備しています...', false);
+    const full = await ensureVideoFull(videoId);
+    if (!full || !full.blob) { showToast('動画を読み込めませんでした', false); return; }
     const url = URL.createObjectURL(full.blob);
     const a = document.createElement('a');
     a.href = url; a.download = buildFriendlyFilename(full);
@@ -1592,8 +1809,9 @@
   }
 
   async function shareVideoById(videoId) {
-    const full = await getVideoFull(videoId);
-    if (!full || !full.blob) return;
+    showToast('📤 共有用の動画を準備しています...', false);
+    const full = await ensureVideoFull(videoId);
+    if (!full || !full.blob) { showToast('動画を読み込めませんでした', false); return; }
     const text = buildShareTextForVideo(full);
     try {
       const f = new File([full.blob], buildFriendlyFilename(full), { type: full.mimeType || 'video/mp4' });
@@ -2232,6 +2450,12 @@
   document.getElementById('btn-timer-finish').addEventListener('click', finishTimer);
   document.getElementById('btn-timer-stop').addEventListener('click', stopTimer);
 
+  document.getElementById('btn-modal-timer-skip-prep').addEventListener('click', skipPrepNow);
+  document.getElementById('btn-modal-timer-plus1').addEventListener('click', extendTimerPlus1);
+  document.getElementById('btn-modal-timer-pause').addEventListener('click', toggleTimerPause);
+  document.getElementById('btn-modal-timer-finish').addEventListener('click', finishTimer);
+  document.getElementById('btn-modal-timer-stop').addEventListener('click', stopTimer);
+
   // Day modal controls
   document.getElementById('btn-close-day-modal').addEventListener('click', () => closeDayModal());
   document.getElementById('btn-back-day-modal').addEventListener('click', () => closeDayModal());
@@ -2811,12 +3035,57 @@
       }
     });
 
+    // 4. Videos metadata & deletions merge (heavy video chunks live in sibling RTDB node)
+    if (!appState.videosMeta) appState.videosMeta = {};
+    if (!appState.deletedVideos) appState.deletedVideos = {};
+    const rVideos = remoteObj.videosMeta && typeof remoteObj.videosMeta === 'object' ? remoteObj.videosMeta : {};
+    const rDelVideos = remoteObj.deletedVideos && typeof remoteObj.deletedVideos === 'object' ? remoteObj.deletedVideos : {};
+    const allVids = new Set([
+      ...Object.keys(appState.videosMeta),
+      ...Object.keys(rVideos),
+      ...Object.keys(appState.deletedVideos),
+      ...Object.keys(rDelVideos)
+    ]);
+    let videoMetaChanged = false;
+    allVids.forEach((vid) => {
+      const lVm = appState.videosMeta[vid] || null;
+      const rVm = rVideos[vid] && typeof rVideos[vid] === 'object' ? rVideos[vid] : null;
+      const lDel = Number(appState.deletedVideos[vid]) || 0;
+      const rDel = Number(rDelVideos[vid]) || 0;
+      const maxDel = Math.max(lDel, rDel);
+      if (maxDel > lDel) { appState.deletedVideos[vid] = maxDel; }
+      if (maxDel > rDel) { remoteNeedsUpdate = true; }
+
+      const lTs = lVm ? (Number(lVm.updatedAt || lVm.createdAt) || 0) : 0;
+      const rTs = rVm ? (Number(rVm.updatedAt || rVm.createdAt) || 0) : 0;
+      const maxRecTs = Math.max(lTs, rTs);
+
+      if (maxDel > maxRecTs) {
+        if (lVm) { delete appState.videosMeta[vid]; videoMetaChanged = true; localChanged = true; }
+        if (localVideoMetaMap.has(vid)) { deleteLocalVideoOnly(vid); videoMetaChanged = true; localChanged = true; }
+        if (rVm) { remoteNeedsUpdate = true; }
+        return;
+      }
+
+      if (rVm && (!lVm || rTs > lTs)) {
+        if (JSON.stringify(lVm) !== JSON.stringify(rVm)) {
+          appState.videosMeta[vid] = Object.assign({}, rVm);
+          delete appState.deletedVideos[vid];
+          videoMetaChanged = true;
+          localChanged = true;
+        }
+      } else if (lVm && (!rVm || lTs > rTs || JSON.stringify(lVm) !== JSON.stringify(rVm))) {
+        remoteNeedsUpdate = true;
+      }
+    });
+    if (videoMetaChanged) rebuildVideoIndex();
+
     return { localChanged, remoteNeedsUpdate };
   }
 
   function buildCloudPayload() {
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       updatedAt: Date.now(),
       updatedBy: syncConfig.deviceId,
       records: appState.records,
@@ -2824,7 +3093,9 @@
       goals: appState.goals,
       goalMeta: appState.goalMeta || {},
       courses: appState.courses,
-      coursesUpdatedAt: appState.coursesUpdatedAt || SEED_TIMESTAMP
+      coursesUpdatedAt: appState.coursesUpdatedAt || SEED_TIMESTAMP,
+      videosMeta: appState.videosMeta || {},
+      deletedVideos: appState.deletedVideos || {}
     };
   }
 
@@ -3264,10 +3535,196 @@
     showToast(ok ? '📋 セキュリティルールをコピーしたよ！' : 'コピーできませんでした', false);
   });
 
+  // ==================== CLOUD VIDEO CHUNK SYNC (FIREBASE RTDB SIBLING NODE) ====================
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const parts = [];
+    const sliceLen = 0x8000;
+    for (let i = 0; i < bytes.length; i += sliceLen) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + sliceLen)));
+    }
+    return btoa(parts.join(''));
+  }
+
+  function base64ToUint8Array(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function getVideoCloudBaseUrl(videoId) {
+    const key = await computeRoomKey(syncConfig.roomCode);
+    const safeVid = String(videoId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    return `${syncConfig.databaseUrl}/aoi_rooms/${key}_v_${safeVid}`;
+  }
+
+  async function putJsonWithRetry(url, payload) {
+    const body = JSON.stringify(payload);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body
+        });
+        if (res.ok) return true;
+        if (res.status === 401 || res.status === 403) throw new Error(explainFirebaseHttpError(res.status));
+        if (attempt === 1) throw new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        if (attempt === 1) throw err;
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    }
+    return false;
+  }
+
+  async function uploadVideoToCloud(fullRecord, opts) {
+    const options = Object.assign({ notifySuccess: false }, opts);
+    if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.roomCode) return false;
+    if (!fullRecord || !fullRecord.id || !fullRecord.blob) return false;
+    if ((fullRecord.size || fullRecord.blob.size || 0) > VIDEO_CLOUD_MAX_BYTES) return false;
+    const vid = fullRecord.id;
+    if (videoUploadInFlight.has(vid)) return false;
+
+    videoUploadInFlight.add(vid);
+    videoUploadProgress[vid] = 1;
+    rebuildVideoIndex();
+    if (activeTab === 'videos') renderVideoLibrary();
+
+    try {
+      const baseUrl = await getVideoCloudBaseUrl(vid);
+      const buf = await fullRecord.blob.arrayBuffer();
+      const totalBytes = buf.byteLength;
+      const chunkCount = Math.max(1, Math.ceil(totalBytes / VIDEO_CHUNK_BYTES));
+
+      for (let i = 0; i < chunkCount; i++) {
+        const start = i * VIDEO_CHUNK_BYTES;
+        const end = Math.min(totalBytes, start + VIDEO_CHUNK_BYTES);
+        const b64 = arrayBufferToBase64(buf.slice(start, end));
+        await putJsonWithRetry(`${baseUrl}/c/${i}.json`, b64);
+        videoUploadProgress[vid] = Math.max(1, Math.round(((i + 1) / chunkCount) * 95));
+        rebuildVideoIndex();
+        if (activeTab === 'videos') renderVideoLibrary();
+      }
+
+      await putJsonWithRetry(`${baseUrl}/meta.json`, {
+        id: vid,
+        chunkCount,
+        mimeType: fullRecord.mimeType || fullRecord.blob.type || 'video/mp4',
+        fileName: fullRecord.fileName || `${vid}.mp4`,
+        size: totalBytes,
+        createdAt: fullRecord.createdAt || Date.now()
+      });
+
+      if (!appState.videosMeta) appState.videosMeta = {};
+      if (appState.deletedVideos) delete appState.deletedVideos[vid];
+      appState.videosMeta[vid] = Object.assign({}, stripBlob(fullRecord), {
+        size: totalBytes,
+        cloudSynced: true,
+        chunkCount,
+        updatedAt: Date.now()
+      });
+      videoUploadProgress[vid] = 100;
+      videoUploadInFlight.delete(vid);
+      rebuildVideoIndex();
+      saveState(appState);
+      renderAll();
+      if (options.notifySuccess) {
+        showToast(`☁️ 「${fullRecord.menuName}」をクラウド同期したよ！ほかの端末からも見られるよ！`, false);
+      }
+      return true;
+    } catch (err) {
+      videoUploadInFlight.delete(vid);
+      delete videoUploadProgress[vid];
+      rebuildVideoIndex();
+      if (activeTab === 'videos') renderVideoLibrary();
+      if (options.notifySuccess) {
+        showToast('⚠️ 動画のクラウド同期に失敗しました（あとで「☁️ 同期」で再試行できます）', false);
+      }
+      return false;
+    }
+  }
+
+  async function downloadVideoFromCloud(videoId, onProgress) {
+    if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.roomCode) return null;
+    const baseUrl = await getVideoCloudBaseUrl(videoId);
+    const metaRes = await fetch(`${baseUrl}/meta.json`, { method: 'GET', cache: 'no-store' });
+    if (!metaRes.ok) throw new Error(explainFirebaseHttpError(metaRes.status));
+    const meta = await metaRes.json();
+    if (!meta || !meta.chunkCount) return null;
+
+    const chunkCount = Number(meta.chunkCount);
+    const parts = new Array(chunkCount);
+    let doneCount = 0;
+
+    // Fetch 3 chunks concurrently for snappy mobile playback
+    const batchSize = 3;
+    for (let start = 0; start < chunkCount; start += batchSize) {
+      const batch = [];
+      for (let idx = start; idx < Math.min(chunkCount, start + batchSize); idx++) {
+        batch.push((async (i) => {
+          const r = await fetch(`${baseUrl}/c/${i}.json`, { method: 'GET', cache: 'no-store' });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const b64 = await r.json();
+          if (typeof b64 !== 'string') throw new Error('動画データが破損しています');
+          parts[i] = base64ToUint8Array(b64);
+          doneCount++;
+          if (typeof onProgress === 'function') {
+            onProgress(Math.round((doneCount / chunkCount) * 100));
+          }
+        })(idx));
+      }
+      await Promise.all(batch);
+    }
+
+    const blob = new Blob(parts, { type: meta.mimeType || 'video/mp4' });
+    const vm = (appState.videosMeta && appState.videosMeta[videoId]) || videoIndex.find((v) => v.id === videoId) || {};
+    const fullRec = Object.assign({}, stripBlob(vm), {
+      id: videoId,
+      mimeType: meta.mimeType || vm.mimeType || 'video/mp4',
+      fileName: meta.fileName || vm.fileName || `${videoId}.mp4`,
+      size: blob.size,
+      blob
+    });
+    await putVideoRecord(fullRec);
+    return fullRec;
+  }
+
+  async function deleteVideoFromCloud(videoId) {
+    if (!syncConfig.enabled || !syncConfig.databaseUrl || !syncConfig.roomCode) return;
+    try {
+      const baseUrl = await getVideoCloudBaseUrl(videoId);
+      await fetch(`${baseUrl}.json`, { method: 'DELETE' });
+    } catch (_) {}
+  }
+
+  let pendingVideoSyncRunning = false;
+  async function syncPendingLocalVideos() {
+    if (pendingVideoSyncRunning || !syncConfig.enabled) return;
+    pendingVideoSyncRunning = true;
+    try {
+      rebuildVideoIndex();
+      const pending = videoIndex.filter((v) => v.hasLocalBlob && !v.cloudSynced && (v.size || 0) <= VIDEO_CLOUD_MAX_BYTES && !videoUploadInFlight.has(v.id));
+      for (const item of pending) {
+        if (!syncConfig.enabled) break;
+        const full = await getVideoFull(item.id);
+        if (full && full.blob) {
+          await uploadVideoToCloud(full, { notifySuccess: false });
+        }
+      }
+    } finally {
+      pendingVideoSyncRunning = false;
+    }
+  }
+
   window.addEventListener('online', () => {
     if (!syncConfig.enabled) return;
     syncWithCloud({ reason: 'online', pushLocal: true, notifyOnRemoteChange: true }).then((ok) => {
-      if (ok && !syncEventSource) startRealtimeStream();
+      if (ok) {
+        if (!syncEventSource) startRealtimeStream();
+        syncPendingLocalVideos();
+      }
     });
   });
 
@@ -3299,7 +3756,10 @@
     const openedPairing = checkPairingHash();
     if (!openedPairing && syncConfig.enabled) {
       const ok = await syncWithCloud({ reason: 'boot', pushLocal: syncConfig.pendingPush, notifyOnRemoteChange: false });
-      if (ok) startRealtimeStream();
+      if (ok) {
+        startRealtimeStream();
+        syncPendingLocalVideos();
+      }
     }
   })();
 })();
